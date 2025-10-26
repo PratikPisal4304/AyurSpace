@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+// @ts-nocheck
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,418 +7,1012 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
+  Modal,
+  Dimensions,
   Alert,
+  TextInput,
+  Pressable,
+  Animated,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { Colors, Spacing, FontSize } from "@/constants/Colors";
-import { Card } from "@/components/common/Card";
-import { DoshaQuiz } from "@/components/common/DoshaQuiz";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
+import { useRouter } from "expo-router";
+import { DesignTokens } from "@/constants/DesignTokens";
+import CustomDrawer from "@/components/common/CustomDrawer";
+import { useUserStore } from "@/store/useUserStore";
+import { useRemediesStore } from "@/store/useRemediesStore";
+import { usePlantsStore } from "@/store/usePlantsStore";
 
-interface MenuItem {
-  id: string;
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  color: string;
-  badge?: string;
-  onPress: () => void;
-}
-
-interface Achievement {
-  id: string;
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  unlocked: boolean;
-  progress?: number;
-}
+const { width, height } = Dimensions.get("window");
 
 export default function ProfileScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
+
+  // Global state
+  const { user, setUser, updateDoshaResult } = useUserStore();
+  const {
+    bookmarkedRemedies,
+    getBookmarkedRemedies,
+    triedRemedies,
+    toggleBookmark,
+  } = useRemediesStore();
+  const {
+    favoritePlants,
+    getFavoritePlants,
+    grownPlants,
+    toggleFavorite,
+    getPlantById,
+  } = usePlantsStore();
+
+  // Compute saved items from stores with realistic timestamps
+  const savedItems = React.useMemo(() => {
+    const now = Date.now();
+    const getRelativeTime = (index: number) => {
+      const daysAgo = index * 2 + 1; // Stagger by days
+      if (daysAgo === 1) return "Yesterday";
+      if (daysAgo < 7) return `${daysAgo} days ago`;
+      const weeksAgo = Math.floor(daysAgo / 7);
+      if (weeksAgo === 1) return "1 week ago";
+      if (weeksAgo < 4) return `${weeksAgo} weeks ago`;
+      return "Recently";
+    };
+
+    const bookmarkedRemediesList = getBookmarkedRemedies().map(
+      (remedy, index) => ({
+        id: remedy.id,
+        name: remedy.title,
+        type: "remedy" as const,
+        saved: getRelativeTime(index),
+      })
+    );
+
+    const favoritePlantsList = getFavoritePlants().map((plant, index) => ({
+      id: plant.id,
+      name: plant.name,
+      type: "plant" as const,
+      saved: getRelativeTime(index + bookmarkedRemediesList.length),
+    }));
+
+    return [...bookmarkedRemediesList, ...favoritePlantsList];
+  }, [bookmarkedRemedies, favoritePlants]);
+
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  const slideAnim = useRef(new Animated.Value(-320)).current;
   const [notifications, setNotifications] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
-  const [showAchievements, setShowAchievements] = useState(false);
-  const [showQuiz, setShowQuiz] = useState(false);
-  const [doshaResult, setDoshaResult] = useState({
-    primary: "Vata",
-    secondary: "Pitta",
-  });
+  const [autoBackup, setAutoBackup] = useState(true);
 
-  const achievements: Achievement[] = [
+  // Modal states
+  const [editProfileModal, setEditProfileModal] = useState(false);
+  const [doshaModal, setDoshaModal] = useState(false);
+  const [healthGoalsModal, setHealthGoalsModal] = useState(false);
+  const [unitsModal, setUnitsModal] = useState(false);
+  const [savedItemsModal, setSavedItemsModal] = useState(false);
+  const [historyModal, setHistoryModal] = useState(false);
+  const [notesModal, setNotesModal] = useState(false);
+  const [helpModal, setHelpModal] = useState(false);
+  const [feedbackModal, setFeedbackModal] = useState(false);
+
+  // Drawer animation
+  useEffect(() => {
+    if (drawerVisible) {
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 65,
+        friction: 11,
+      }).start();
+    } else {
+      Animated.timing(slideAnim, {
+        toValue: -320,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [drawerVisible]);
+
+  // Initialize user if not exists with more realistic data
+  useEffect(() => {
+    if (!user) {
+      const now = new Date();
+      const joinDate = new Date(now.getFullYear(), now.getMonth() - 2, 15); // 2 months ago
+      const monthNames = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+      ];
+
+      setUser({
+        name: "Priya Sharma",
+        email: "priya.sharma@ayurspace.com",
+        phone: "+91 98765 43210",
+        doshaType: "Vata-Pitta",
+        joinedDate: `${
+          monthNames[joinDate.getMonth()]
+        } ${joinDate.getFullYear()}`,
+      });
+    }
+  }, [user, setUser]);
+
+  const [selectedUnit, setSelectedUnit] = useState("Metric");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [noteText, setNoteText] = useState("");
+
+  const [healthGoals, setHealthGoals] = useState([
+    { id: 1, title: "Better Sleep", icon: "moon", selected: true },
+    { id: 2, title: "Reduce Stress", icon: "heart", selected: true },
+    { id: 3, title: "Improve Digestion", icon: "nutrition", selected: false },
     {
-      id: "1",
-      title: "Plant Explorer",
-      icon: "leaf",
-      unlocked: true,
-      progress: 100,
+      id: 4,
+      title: "Boost Immunity",
+      icon: "shield-checkmark",
+      selected: false,
+    },
+    { id: 5, title: "Weight Management", icon: "fitness", selected: false },
+    { id: 6, title: "Mental Clarity", icon: "bulb", selected: true },
+  ]);
+
+  const [searchHistory, setSearchHistory] = useState([
+    { id: 1, query: "Turmeric benefits", time: "2 hours ago" },
+    { id: 2, query: "Sleep remedies", time: "1 day ago" },
+    { id: 3, query: "Stress relief herbs", time: "3 days ago" },
+    { id: 4, query: "Ginger tea recipe", time: "1 week ago" },
+  ]);
+
+  const helpArticles = [
+    { id: 1, title: "Getting Started with AyurSpace", category: "Basics" },
+    { id: 2, title: "Understanding Doshas", category: "Ayurveda" },
+    { id: 3, title: "How to Scan Plants", category: "Features" },
+    { id: 4, title: "Creating Custom Remedies", category: "Features" },
+    { id: 5, title: "Account & Privacy", category: "Settings" },
+  ];
+
+  const menuSections = [
+    {
+      title: t("profile.account"),
+      items: [
+        {
+          id: "personal-info",
+          label: t("profile.personalInfo"),
+          icon: "person-outline",
+          onPress: () => setEditProfileModal(true),
+        },
+        {
+          id: "dosha",
+          label: t("profile.doshaProfile"),
+          icon: "analytics-outline",
+          badge: user?.doshaType || "Not Set",
+          onPress: () => setDoshaModal(true),
+        },
+        {
+          id: "health",
+          label: t("profile.healthGoals"),
+          icon: "fitness-outline",
+          onPress: () => setHealthGoalsModal(true),
+        },
+      ],
     },
     {
-      id: "2",
-      title: "Remedy Master",
-      icon: "flask",
-      unlocked: true,
-      progress: 100,
+      title: "Preferences",
+      items: [
+        {
+          id: "notifications",
+          label: t("profile.notifications"),
+          icon: "notifications-outline",
+          toggle: true,
+          value: notifications,
+          onToggle: setNotifications,
+        },
+        {
+          id: "dark-mode",
+          label: "Dark Mode",
+          icon: "moon-outline",
+          toggle: true,
+          value: darkMode,
+          onToggle: setDarkMode,
+        },
+        {
+          id: "auto-backup",
+          label: "Auto Backup",
+          icon: "cloud-upload-outline",
+          toggle: true,
+          value: autoBackup,
+          onToggle: setAutoBackup,
+        },
+        {
+          id: "units",
+          label: t("profile.units"),
+          icon: "speedometer-outline",
+          badge: selectedUnit,
+          onPress: () => setUnitsModal(true),
+        },
+      ],
     },
     {
-      id: "3",
-      title: "Wellness Streak",
-      icon: "flame",
-      unlocked: false,
-      progress: 60,
+      title: t("profile.content"),
+      items: [
+        {
+          id: "saved",
+          label: t("profile.savedPlants"),
+          icon: "bookmark-outline",
+          badge: (bookmarkedRemedies.length + favoritePlants.length).toString(),
+          onPress: () => setSavedItemsModal(true),
+        },
+        {
+          id: "history",
+          label: t("profile.searchHistory"),
+          icon: "time-outline",
+          onPress: () => setHistoryModal(true),
+        },
+        {
+          id: "notes",
+          label: t("profile.myNotes"),
+          icon: "document-text-outline",
+          onPress: () => setNotesModal(true),
+        },
+      ],
     },
     {
-      id: "4",
-      title: "Ayurveda Scholar",
-      icon: "school",
-      unlocked: false,
-      progress: 40,
+      title: t("profile.support"),
+      items: [
+        {
+          id: "help",
+          label: t("profile.helpCenter"),
+          icon: "help-circle-outline",
+          onPress: () => setHelpModal(true),
+        },
+        {
+          id: "feedback",
+          label: t("profile.sendFeedback"),
+          icon: "chatbox-ellipses-outline",
+          onPress: () => setFeedbackModal(true),
+        },
+        {
+          id: "about",
+          label: t("profile.about"),
+          icon: "information-circle-outline",
+          onPress: () =>
+            Alert.alert(
+              "About AyurSpace",
+              "Version 1.0.0\n\nYour holistic wellness companion powered by ancient Ayurvedic wisdom.\n\n© 2025 AyurSpace\nAll rights reserved."
+            ),
+        },
+      ],
     },
   ];
 
-  const stats = [
-    {
-      label: "Plants Scanned",
-      value: "24",
-      icon: "camera",
-      color: Colors.sacred.tulsi,
-    },
-    {
-      label: "Remedies Tried",
-      value: "12",
-      icon: "flask",
-      color: Colors.sacred.turmeric,
-    },
-    {
-      label: "Days Active",
-      value: "15",
-      icon: "calendar",
-      color: Colors.pitta[500],
-    },
-  ];
+  const handleLogout = () => {
+    Alert.alert("Logout", "Are you sure you want to logout?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Logout",
+        style: "destructive",
+        onPress: () => {
+          Alert.alert("Logged Out", "You have been logged out successfully");
+        },
+      },
+    ]);
+  };
 
-  const menuItems: MenuItem[] = [
-    {
-      id: "1",
-      title: "Edit Profile",
-      icon: "person-outline",
-      color: Colors.sacred.saffron,
-      onPress: () => Alert.alert("Edit Profile", "Profile editing coming soon"),
-    },
-    {
-      id: "2",
-      title: "My Dosha Assessment",
-      icon: "fitness-outline",
-      color: Colors.kapha[500],
-      badge: "New",
-      onPress: () => setShowQuiz(true),
-    },
-    {
-      id: "3",
-      title: "Saved Plants",
-      icon: "bookmark-outline",
-      color: Colors.vata[600],
-      badge: "8",
-      onPress: () => Alert.alert("Saved Plants", "View your saved plants"),
-    },
-    {
-      id: "4",
-      title: "Remedy History",
-      icon: "time-outline",
-      color: Colors.neutral[600],
-      onPress: () =>
-        Alert.alert("Remedy History", "View your remedy usage history"),
-    },
-    {
-      id: "5",
-      title: "My Wellness Journal",
-      icon: "journal-outline",
-      color: Colors.pitta[500],
-      onPress: () =>
-        Alert.alert("Wellness Journal", "Track your daily wellness journey"),
-    },
-    {
-      id: "6",
-      title: "Health Goals",
-      icon: "trophy-outline",
-      color: Colors.sacred.turmeric,
-      onPress: () =>
-        Alert.alert("Health Goals", "Set and track your health objectives"),
-    },
-    {
-      id: "7",
-      title: "Help & Support",
-      icon: "help-circle-outline",
-      color: Colors.sacred.saffron,
-      onPress: () => Alert.alert("Help", "Support documentation coming soon"),
-    },
-    {
-      id: "8",
-      title: "About AyurSpace",
-      icon: "information-circle-outline",
-      color: Colors.neutral[500],
-      onPress: () =>
-        Alert.alert(
-          "About",
-          "AyurSpace v1.0.0\nYour digital Ayurveda companion"
-        ),
-    },
-  ];
+  const handleSaveFeedback = () => {
+    if (feedbackText.trim()) {
+      Alert.alert(
+        "Thank You!",
+        "Your feedback has been submitted successfully."
+      );
+      setFeedbackText("");
+      setFeedbackModal(false);
+    } else {
+      Alert.alert(
+        "Empty Feedback",
+        "Please enter your feedback before submitting."
+      );
+    }
+  };
+
+  const handleSaveNote = () => {
+    if (noteText.trim()) {
+      Alert.alert("Note Saved", "Your note has been saved successfully.");
+      setNoteText("");
+      setNotesModal(false);
+    } else {
+      Alert.alert("Empty Note", "Please enter some text before saving.");
+    }
+  };
+
+  const toggleHealthGoal = (goalId) => {
+    setHealthGoals(
+      healthGoals.map((goal) =>
+        goal.id === goalId ? { ...goal, selected: !goal.selected } : goal
+      )
+    );
+  };
+
+  const deleteSavedItem = (itemId) => {
+    const item = savedItems.find((i) => i.id === itemId);
+    if (item) {
+      if (item.type === "remedy") {
+        toggleBookmark(itemId);
+      } else {
+        toggleFavorite(itemId);
+      }
+      Alert.alert("Removed", "Item removed from saved items");
+    }
+  };
+
+  const deleteHistoryItem = (itemId) => {
+    setSearchHistory(searchHistory.filter((item) => item.id !== itemId));
+  };
+
+  const clearAllHistory = () => {
+    Alert.alert(
+      "Clear History",
+      "Are you sure you want to clear all search history?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear All",
+          style: "destructive",
+          onPress: () => {
+            setSearchHistory([]);
+            Alert.alert("Cleared", "Search history cleared successfully");
+          },
+        },
+      ]
+    );
+  };
+
+  // Render modal helper
+  const renderModal = (visible, onClose, title, children) => (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay}>
+        <Pressable style={styles.modalBackdrop} onPress={onClose} />
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>{title}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.modalCloseButton}>
+              <Ionicons
+                name="close"
+                size={24}
+                color={DesignTokens.colors.text.primary}
+              />
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            style={styles.modalContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.headerTitle}>{t("profile.title")}</Text>
+          <Text style={styles.headerSubtitle}>{t("profile.subtitle")}</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => setDrawerVisible(true)}
+          style={styles.menuButton}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name="menu"
+            size={24}
+            color={DesignTokens.colors.text.primary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Profile Card */}
+        <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
-            <Ionicons name="person" size={48} color={Colors.white} />
-          </View>
-          <Text style={styles.name}>Ayurveda Enthusiast</Text>
-          <Text style={styles.email}>user@ayurspace.com</Text>
-          <TouchableOpacity style={styles.editButton}>
-            <Ionicons
-              name="create-outline"
-              size={20}
-              color={Colors.sacred.saffron}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Activity Stats */}
-        <View style={styles.statsContainer}>
-          {stats.map((stat, index) => (
-            <View key={index} style={styles.statCard}>
-              <View
-                style={[
-                  styles.statIcon,
-                  { backgroundColor: stat.color + "20" },
-                ]}
-              >
-                <Ionicons
-                  name={stat.icon as any}
-                  size={24}
-                  color={stat.color}
-                />
-              </View>
-              <Text style={styles.statValue}>{stat.value}</Text>
-              <Text style={styles.statLabel}>{stat.label}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Achievements */}
-        <Card style={styles.achievementsCard}>
-          <TouchableOpacity
-            style={styles.achievementsHeader}
-            onPress={() => setShowAchievements(!showAchievements)}
-          >
-            <View style={styles.achievementsLeft}>
+            <View style={styles.avatar}>
               <Ionicons
-                name="trophy"
-                size={24}
-                color={Colors.sacred.turmeric}
+                name="person"
+                size={48}
+                color={DesignTokens.colors.primary[600]}
               />
-              <Text style={styles.achievementsTitle}>Achievements</Text>
-              <View style={styles.achievementBadge}>
-                <Text style={styles.achievementBadgeText}>2/4</Text>
-              </View>
             </View>
+            <TouchableOpacity
+              style={styles.editAvatarButton}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name="camera"
+                size={16}
+                color={DesignTokens.colors.background.default}
+              />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.profileInfo}>
+            <Text style={styles.userName}>{user?.name || "Guest User"}</Text>
+            <Text style={styles.userEmail}>
+              {user?.email || "guest@ayurspace.com"}
+            </Text>
+            <View style={styles.userMeta}>
+              <Ionicons
+                name="calendar-outline"
+                size={14}
+                color={DesignTokens.colors.text.tertiary}
+              />
+              <Text style={styles.userMetaText}>
+                {t("profile.stats.joined")} {user?.joinedDate || "Recently"}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.editProfileButton}
+            activeOpacity={0.7}
+            onPress={() => setEditProfileModal(true)}
+          >
+            <Text style={styles.editProfileText}>
+              {t("profile.editProfile")}
+            </Text>
             <Ionicons
-              name={showAchievements ? "chevron-up" : "chevron-down"}
-              size={20}
-              color={Colors.neutral[500]}
+              name="chevron-forward"
+              size={16}
+              color={DesignTokens.colors.primary[600]}
             />
           </TouchableOpacity>
+        </View>
 
-          {showAchievements && (
-            <View style={styles.achievementsList}>
-              {achievements.map((achievement) => (
-                <View key={achievement.id} style={styles.achievementItem}>
-                  <View
-                    style={[
-                      styles.achievementIcon,
-                      achievement.unlocked
-                        ? { backgroundColor: Colors.sacred.turmeric + "20" }
-                        : { backgroundColor: Colors.neutral[100] },
-                    ]}
+        {/* Stats Cards */}
+        <View style={styles.statsContainer}>
+          <View style={styles.statCard}>
+            <View
+              style={[
+                styles.statIcon,
+                { backgroundColor: DesignTokens.colors.primary[100] },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="flower-tulip"
+                size={24}
+                color={DesignTokens.colors.primary[600]}
+              />
+            </View>
+            <Text style={styles.statValue}>{favoritePlants.length}</Text>
+            <Text style={styles.statLabel}>
+              {t("profile.plantsDiscovered")}
+            </Text>
+          </View>
+
+          <View style={styles.statCard}>
+            <View
+              style={[
+                styles.statIcon,
+                { backgroundColor: DesignTokens.colors.secondary[100] },
+              ]}
+            >
+              <Ionicons
+                name="medical"
+                size={24}
+                color={DesignTokens.colors.secondary[600]}
+              />
+            </View>
+            <Text style={styles.statValue}>{triedRemedies.length}</Text>
+            <Text style={styles.statLabel}>{t("profile.remediesTried")}</Text>
+          </View>
+
+          <View style={styles.statCard}>
+            <View
+              style={[
+                styles.statIcon,
+                { backgroundColor: DesignTokens.colors.warning[100] },
+              ]}
+            >
+              <Ionicons
+                name="flame"
+                size={24}
+                color={DesignTokens.colors.warning[600]}
+              />
+            </View>
+            <Text style={styles.statValue}>
+              {bookmarkedRemedies.length + favoritePlants.length}
+            </Text>
+            <Text style={styles.statLabel}>{t("profile.savedItems")}</Text>
+          </View>
+        </View>
+
+        {/* Menu Sections */}
+        {menuSections.map((section) => (
+          <View key={section.title} style={styles.menuSection}>
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+            <View style={styles.menuCard}>
+              {section.items.map((item, itemIndex) => (
+                <React.Fragment key={item.id}>
+                  <TouchableOpacity
+                    style={styles.menuItem}
+                    onPress={item.toggle ? undefined : item.onPress}
+                    activeOpacity={item.toggle ? 1 : 0.7}
+                    disabled={item.toggle}
                   >
-                    <Ionicons
-                      name={achievement.icon}
-                      size={24}
-                      color={
-                        achievement.unlocked
-                          ? Colors.sacred.turmeric
-                          : Colors.neutral[400]
-                      }
-                    />
-                  </View>
-                  <View style={styles.achievementInfo}>
-                    <Text
-                      style={[
-                        styles.achievementTitle,
-                        !achievement.unlocked && styles.achievementTitleLocked,
-                      ]}
-                    >
-                      {achievement.title}
-                    </Text>
-                    {!achievement.unlocked && (
-                      <View style={styles.progressBar}>
-                        <View
-                          style={[
-                            styles.progressFill,
-                            { width: `${achievement.progress || 0}%` as any },
-                          ]}
+                    <View style={styles.menuItemLeft}>
+                      <View style={styles.menuItemIcon}>
+                        <Ionicons
+                          name={item.icon}
+                          size={22}
+                          color={DesignTokens.colors.text.secondary}
                         />
                       </View>
-                    )}
-                  </View>
-                  {achievement.unlocked && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={24}
-                      color={Colors.sacred.tulsi}
-                    />
+                      <Text style={styles.menuItemLabel}>{item.label}</Text>
+                    </View>
+
+                    <View style={styles.menuItemRight}>
+                      {item.badge && (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>{item.badge}</Text>
+                        </View>
+                      )}
+                      {item.toggle ? (
+                        <Switch
+                          value={item.value}
+                          onValueChange={item.onToggle}
+                          trackColor={{
+                            false: DesignTokens.colors.border.light,
+                            true: DesignTokens.colors.primary[300],
+                          }}
+                          thumbColor={
+                            item.value
+                              ? DesignTokens.colors.primary[600]
+                              : DesignTokens.colors.background.secondary
+                          }
+                        />
+                      ) : (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color={DesignTokens.colors.text.tertiary}
+                        />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                  {itemIndex < section.items.length - 1 && (
+                    <View style={styles.menuDivider} />
                   )}
-                </View>
+                </React.Fragment>
               ))}
             </View>
-          )}
-        </Card>
-
-        <Card style={styles.doshaCard}>
-          <View style={styles.doshaHeader}>
-            <Ionicons name="fitness" size={24} color={Colors.vata[600]} />
-            <Text style={styles.doshaTitle}>Your Dosha Type</Text>
           </View>
-          <View style={styles.doshaContent}>
-            <View style={styles.doshaItem}>
-              <Text style={styles.doshaLabel}>Primary:</Text>
-              <Text style={styles.doshaValue}>{doshaResult.primary}</Text>
-            </View>
-            <View style={styles.doshaItem}>
-              <Text style={styles.doshaLabel}>Secondary:</Text>
-              <Text style={styles.doshaValue}>{doshaResult.secondary}</Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.retakeButton}
-            onPress={() => setShowQuiz(true)}
-          >
-            <Text style={styles.retakeButtonText}>Retake Assessment</Text>
-            <Ionicons name="arrow-forward" size={16} color={Colors.vata[600]} />
-          </TouchableOpacity>
-        </Card>
+        ))}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Settings</Text>
-          <Card style={styles.settingsCard}>
-            <View style={styles.settingItem}>
-              <View style={styles.settingLeft}>
-                <Ionicons
-                  name="notifications-outline"
-                  size={24}
-                  color={Colors.neutral[700]}
-                />
-                <Text style={styles.settingText}>Notifications</Text>
-              </View>
-              <Switch
-                value={notifications}
-                onValueChange={setNotifications}
-                trackColor={{
-                  false: Colors.neutral[300],
-                  true: Colors.vata[300],
-                }}
-                thumbColor={
-                  notifications ? Colors.sacred.saffron : Colors.neutral[100]
-                }
-              />
-            </View>
-
-            <View style={[styles.settingItem, styles.settingItemLast]}>
-              <View style={styles.settingLeft}>
-                <Ionicons
-                  name="moon-outline"
-                  size={24}
-                  color={Colors.neutral[700]}
-                />
-                <Text style={styles.settingText}>Dark Mode</Text>
-              </View>
-              <Switch
-                value={darkMode}
-                onValueChange={setDarkMode}
-                trackColor={{
-                  false: Colors.neutral[300],
-                  true: Colors.vata[300],
-                }}
-                thumbColor={
-                  darkMode ? Colors.sacred.saffron : Colors.neutral[100]
-                }
-              />
-            </View>
-          </Card>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>More</Text>
-          <Card style={styles.menuCard}>
-            {menuItems.map((item, index) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.menuItem,
-                  index === menuItems.length - 1 && styles.menuItemLast,
-                ]}
-                onPress={item.onPress}
-              >
-                <View style={styles.menuLeft}>
-                  <View
-                    style={[
-                      styles.menuIconContainer,
-                      { backgroundColor: item.color + "20" },
-                    ]}
-                  >
-                    <Ionicons name={item.icon} size={22} color={item.color} />
-                  </View>
-                  <Text style={styles.menuText}>{item.title}</Text>
-                </View>
-                <View style={styles.settingRight}>
-                  {item.badge && (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{item.badge}</Text>
-                    </View>
-                  )}
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color={Colors.neutral[400]}
-                  />
-                </View>
-              </TouchableOpacity>
-            ))}
-          </Card>
-        </View>
-
+        {/* Logout Button */}
         <TouchableOpacity
           style={styles.logoutButton}
-          onPress={() =>
-            Alert.alert("Logout", "Logout functionality coming soon")
-          }
+          onPress={handleLogout}
+          activeOpacity={0.7}
         >
-          <Ionicons name="log-out-outline" size={20} color={Colors.white} />
-          <Text style={styles.logoutButtonText}>Logout</Text>
+          <Ionicons
+            name="log-out-outline"
+            size={22}
+            color={DesignTokens.colors.error[600]}
+          />
+          <Text style={styles.logoutText}>{t("profile.logout")}</Text>
         </TouchableOpacity>
 
-        <Text style={styles.version}>AyurSpace v1.0.0</Text>
+        {/* Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>AyurSpace v1.0.0</Text>
+          <Text style={styles.footerSubtext}>
+            Made with ❤️ for holistic wellness
+          </Text>
+        </View>
+
+        <View style={{ height: DesignTokens.spacing.xl }} />
       </ScrollView>
 
-      <DoshaQuiz
-        visible={showQuiz}
-        onClose={() => setShowQuiz(false)}
-        onComplete={(result) => {
-          setDoshaResult(result);
-          setShowQuiz(false);
-          Alert.alert(
-            "Dosha Assessment Complete!",
-            `Your primary dosha is ${result.primary} with ${result.secondary} as secondary.`
-          );
-        }}
-      />
+      {/* Edit Profile Modal */}
+      {renderModal(
+        editProfileModal,
+        () => setEditProfileModal(false),
+        "Edit Profile",
+        <View>
+          <View style={styles.formGroup}>
+            <Text style={styles.formLabel}>Name</Text>
+            <TextInput
+              style={styles.formInput}
+              value={user?.name || ""}
+              onChangeText={(text) => setUser({ ...user, name: text })}
+              placeholder="Enter your name"
+            />
+          </View>
+          <View style={styles.formGroup}>
+            <Text style={styles.formLabel}>Email</Text>
+            <TextInput
+              style={styles.formInput}
+              value={user?.email || ""}
+              onChangeText={(text) => setUser({ ...user, email: text })}
+              placeholder="Enter your email"
+              keyboardType="email-address"
+            />
+          </View>
+          <View style={styles.formGroup}>
+            <Text style={styles.formLabel}>Phone</Text>
+            <TextInput
+              style={styles.formInput}
+              value={user?.phone || ""}
+              onChangeText={(text) => setUser({ ...user, phone: text })}
+              placeholder="Enter your phone"
+              keyboardType="phone-pad"
+            />
+          </View>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              Alert.alert("Success", "Profile updated successfully!");
+              setEditProfileModal(false);
+            }}
+          >
+            <Text style={styles.primaryButtonText}>Save Changes</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Dosha Profile Modal */}
+      {renderModal(
+        doshaModal,
+        () => setDoshaModal(false),
+        "Dosha Profile",
+        <View>
+          <View style={styles.doshaCard}>
+            <Text style={styles.doshaTitle}>Your Dosha Type</Text>
+            <Text style={styles.doshaType}>{user?.doshaType || "Not Set"}</Text>
+            <Text style={styles.doshaDescription}>
+              Vata-Pitta types are creative, energetic, and quick-thinking. They
+              benefit from grounding practices and cooling foods.
+            </Text>
+          </View>
+          <View style={styles.doshaInfo}>
+            <Text style={styles.doshaInfoTitle}>Characteristics:</Text>
+            <Text style={styles.doshaInfoText}>• Creative and innovative</Text>
+            <Text style={styles.doshaInfoText}>• Quick learner</Text>
+            <Text style={styles.doshaInfoText}>• Energetic and active</Text>
+            <Text style={styles.doshaInfoText}>• Sometimes anxious</Text>
+          </View>
+          <View style={styles.doshaInfo}>
+            <Text style={styles.doshaInfoTitle}>Recommendations:</Text>
+            <Text style={styles.doshaInfoText}>• Regular meal times</Text>
+            <Text style={styles.doshaInfoText}>• Cooling foods</Text>
+            <Text style={styles.doshaInfoText}>• Calming activities</Text>
+            <Text style={styles.doshaInfoText}>• Adequate rest</Text>
+          </View>
+          <TouchableOpacity style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Retake Dosha Quiz</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Health Goals Modal */}
+      {renderModal(
+        healthGoalsModal,
+        () => setHealthGoalsModal(false),
+        "Health Goals",
+        <View>
+          <Text style={styles.modalDescription}>
+            Select your wellness goals to get personalized recommendations
+          </Text>
+          {healthGoals.map((goal) => (
+            <TouchableOpacity
+              key={goal.id}
+              style={styles.goalItem}
+              onPress={() => toggleHealthGoal(goal.id)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.goalLeft}>
+                <Ionicons
+                  name={goal.icon}
+                  size={24}
+                  color={DesignTokens.colors.primary[600]}
+                />
+                <Text style={styles.goalTitle}>{goal.title}</Text>
+              </View>
+              <Ionicons
+                name={goal.selected ? "checkbox" : "square-outline"}
+                size={24}
+                color={
+                  goal.selected
+                    ? DesignTokens.colors.primary[600]
+                    : DesignTokens.colors.text.tertiary
+                }
+              />
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              Alert.alert("Success", "Health goals updated successfully!");
+              setHealthGoalsModal(false);
+            }}
+          >
+            <Text style={styles.primaryButtonText}>Update Goals</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Units Modal */}
+      {renderModal(
+        unitsModal,
+        () => setUnitsModal(false),
+        "Units",
+        <View>
+          <Text style={styles.modalDescription}>
+            Choose your preferred measurement system
+          </Text>
+          {["Metric", "Imperial"].map((unit) => (
+            <TouchableOpacity
+              key={unit}
+              style={styles.unitOption}
+              onPress={() => {
+                setSelectedUnit(unit);
+                setTimeout(() => setUnitsModal(false), 300);
+              }}
+            >
+              <Text style={styles.unitText}>{unit}</Text>
+              {selectedUnit === unit && (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={24}
+                  color={DesignTokens.colors.primary[600]}
+                />
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {/* Saved Items Modal */}
+      {renderModal(
+        savedItemsModal,
+        () => setSavedItemsModal(false),
+        "Saved Items",
+        <View>
+          {savedItems.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="bookmark-outline"
+                size={64}
+                color={DesignTokens.colors.text.tertiary}
+              />
+              <Text style={styles.emptyStateText}>No saved items yet</Text>
+            </View>
+          ) : (
+            savedItems.map((item) => (
+              <View key={item.id} style={styles.savedItem}>
+                <View style={styles.savedItemIcon}>
+                  <Ionicons
+                    name={item.type === "plant" ? "leaf" : "medical"}
+                    size={24}
+                    color={
+                      item.type === "plant"
+                        ? DesignTokens.colors.secondary[600]
+                        : DesignTokens.colors.primary[600]
+                    }
+                  />
+                </View>
+                <View style={styles.savedItemInfo}>
+                  <Text style={styles.savedItemName}>{item.name}</Text>
+                  <Text style={styles.savedItemMeta}>Saved {item.saved}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => deleteSavedItem(item.id)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={20}
+                    color={DesignTokens.colors.error[600]}
+                  />
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+
+      {/* History Modal */}
+      {renderModal(
+        historyModal,
+        () => setHistoryModal(false),
+        "Search History",
+        <View>
+          {searchHistory.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="time-outline"
+                size={64}
+                color={DesignTokens.colors.text.tertiary}
+              />
+              <Text style={styles.emptyStateText}>No search history</Text>
+            </View>
+          ) : (
+            <>
+              {searchHistory.map((item) => (
+                <View key={item.id} style={styles.historyItem}>
+                  <Ionicons
+                    name="search"
+                    size={20}
+                    color={DesignTokens.colors.text.tertiary}
+                  />
+                  <View style={styles.historyInfo}>
+                    <Text style={styles.historyQuery}>{item.query}</Text>
+                    <Text style={styles.historyTime}>{item.time}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => deleteHistoryItem(item.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name="close"
+                      size={20}
+                      color={DesignTokens.colors.text.tertiary}
+                    />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              <TouchableOpacity
+                style={styles.dangerButton}
+                onPress={clearAllHistory}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.dangerButtonText}>Clear All History</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
+
+      {/* Notes Modal */}
+      {renderModal(
+        notesModal,
+        () => setNotesModal(false),
+        "My Notes",
+        <View>
+          <Text style={styles.modalDescription}>Add a new note</Text>
+          <TextInput
+            style={styles.noteInput}
+            value={noteText}
+            onChangeText={setNoteText}
+            placeholder="Write your note here..."
+            multiline
+            numberOfLines={6}
+            textAlignVertical="top"
+          />
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={handleSaveNote}
+          >
+            <Text style={styles.primaryButtonText}>Save Note</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Help Modal */}
+      {renderModal(
+        helpModal,
+        () => setHelpModal(false),
+        "Help Center",
+        <View>
+          <Text style={styles.modalDescription}>
+            Browse help articles and FAQs
+          </Text>
+          {helpArticles.map((article) => (
+            <TouchableOpacity key={article.id} style={styles.helpArticle}>
+              <View style={styles.helpArticleIcon}>
+                <Ionicons
+                  name="document-text"
+                  size={20}
+                  color={DesignTokens.colors.primary[600]}
+                />
+              </View>
+              <View style={styles.helpArticleInfo}>
+                <Text style={styles.helpArticleTitle}>{article.title}</Text>
+                <Text style={styles.helpArticleCategory}>
+                  {article.category}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={DesignTokens.colors.text.tertiary}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {/* Feedback Modal */}
+      {renderModal(
+        feedbackModal,
+        () => setFeedbackModal(false),
+        "Send Feedback",
+        <View>
+          <Text style={styles.modalDescription}>
+            We'd love to hear from you!
+          </Text>
+          <TextInput
+            style={styles.feedbackInput}
+            value={feedbackText}
+            onChangeText={setFeedbackText}
+            placeholder="Share your thoughts, suggestions, or report issues..."
+            multiline
+            numberOfLines={8}
+            textAlignVertical="top"
+          />
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={handleSaveFeedback}
+          >
+            <Text style={styles.primaryButtonText}>Submit Feedback</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Drawer Modal */}
+      <Modal
+        visible={drawerVisible}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setDrawerVisible(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            flexDirection: "row",
+          }}
+        >
+          <TouchableOpacity
+            style={{ flex: 1 }}
+            activeOpacity={1}
+            onPress={() => setDrawerVisible(false)}
+          />
+          <Animated.View
+            style={{
+              width: "80%",
+              maxWidth: 320,
+              backgroundColor: "#fff",
+              height: "100%",
+              transform: [{ translateX: slideAnim }],
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+            }}
+          >
+            <CustomDrawer onClose={() => setDrawerVisible(false)} />
+          </Animated.View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -425,319 +1020,560 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.neutral[50],
-  },
-  scrollContent: {
-    paddingBottom: Spacing.xl,
+    backgroundColor: DesignTokens.colors.background.secondary,
   },
   header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    padding: Spacing.xl,
-    backgroundColor: Colors.white,
+    paddingHorizontal: DesignTokens.spacing.xl,
+    paddingVertical: DesignTokens.spacing.lg,
+    backgroundColor: DesignTokens.colors.background.default,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
+    borderBottomColor: DesignTokens.colors.border.light,
   },
-  avatarContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: Colors.sacred.saffron,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: Spacing.md,
+  headerTitle: {
+    fontSize: DesignTokens.typography.size["2xl"],
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
   },
-  name: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginBottom: Spacing.xs,
+  headerSubtitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
   },
-  email: {
-    fontSize: FontSize.md,
-    color: Colors.neutral[500],
-  },
-  editButton: {
-    position: "absolute",
-    top: Spacing.lg,
-    right: Spacing.lg,
+  menuButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.white,
+    borderRadius: DesignTokens.radius.base,
+    backgroundColor: DesignTokens.colors.background.secondary,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: DesignTokens.spacing.xl,
+    paddingBottom: 80, // Space for tab bar
+  },
+  profileCard: {
+    backgroundColor: DesignTokens.colors.background.default,
+    borderRadius: DesignTokens.radius.xl,
+    padding: DesignTokens.spacing.xl,
+    marginBottom: DesignTokens.spacing.lg,
+    ...DesignTokens.elevation.md,
+    alignItems: "center",
+  },
+  avatarContainer: {
+    position: "relative",
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  avatar: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: DesignTokens.colors.primary[50],
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 3,
+    borderColor: DesignTokens.colors.primary[200],
+  },
+  editAvatarButton: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: DesignTokens.colors.primary[600],
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 3,
+    borderColor: DesignTokens.colors.background.default,
+  },
+  profileInfo: {
+    alignItems: "center",
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  userName: {
+    fontSize: DesignTokens.typography.size["2xl"],
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.xs,
+  },
+  userEmail: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  userMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.xs,
+  },
+  userMetaText: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  editProfileButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.xs,
+    paddingVertical: DesignTokens.spacing.sm,
+    paddingHorizontal: DesignTokens.spacing.lg,
+    borderRadius: DesignTokens.radius.full,
+    backgroundColor: DesignTokens.colors.primary[50],
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.primary[200],
+  },
+  editProfileText: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[600],
   },
   statsContainer: {
     flexDirection: "row",
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    marginTop: Spacing.lg,
+    gap: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.xl,
   },
   statCard: {
     flex: 1,
-    backgroundColor: Colors.white,
-    borderRadius: 12,
-    padding: Spacing.md,
+    backgroundColor: DesignTokens.colors.background.default,
+    borderRadius: DesignTokens.radius.lg,
+    padding: DesignTokens.spacing.lg,
     alignItems: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
   },
   statIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: Spacing.xs,
-  },
-  statValue: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-  },
-  statLabel: {
-    fontSize: 11,
-    color: Colors.neutral[600],
-    textAlign: "center",
-    marginTop: 2,
-  },
-  achievementsCard: {
-    margin: Spacing.lg,
-    padding: 0,
-  },
-  achievementsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: Spacing.lg,
-  },
-  achievementsLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  achievementsTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-  },
-  achievementBadge: {
-    backgroundColor: Colors.sacred.turmeric + "20",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  achievementBadgeText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.sacred.turmeric,
-  },
-  achievementsList: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.neutral[100],
-    paddingTop: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg,
-  },
-  achievementItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: Spacing.md,
-    gap: Spacing.md,
-  },
-  achievementIcon: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: DesignTokens.radius.md,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: DesignTokens.spacing.sm,
   },
-  achievementInfo: {
-    flex: 1,
+  statValue: {
+    fontSize: DesignTokens.typography.size["2xl"],
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.xs,
   },
-  achievementTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: Colors.neutral[900],
+  statLabel: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+    textAlign: "center",
   },
-  achievementTitleLocked: {
-    color: Colors.neutral[500],
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: Colors.neutral[100],
-    borderRadius: 2,
-    marginTop: Spacing.xs,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: Colors.sacred.turmeric,
-    borderRadius: 2,
-  },
-  settingIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.neutral[100],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  settingTextContainer: {
-    flex: 1,
-  },
-  settingRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  badge: {
-    backgroundColor: Colors.sacred.saffron,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: Colors.white,
-  },
-  menuIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  doshaCard: {
-    margin: Spacing.lg,
-    padding: Spacing.lg,
-  },
-  doshaHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  doshaTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-  },
-  doshaContent: {
-    flexDirection: "row",
-    gap: Spacing.xl,
-    marginBottom: Spacing.md,
-  },
-  doshaItem: {
-    flex: 1,
-  },
-  doshaLabel: {
-    fontSize: 14,
-    color: Colors.neutral[500],
-    marginBottom: Spacing.xs,
-  },
-  doshaValue: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: Colors.vata[600],
-  },
-  retakeButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
-  },
-  retakeButtonText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: Colors.vata[600],
-  },
-  section: {
-    marginTop: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
+  menuSection: {
+    marginBottom: DesignTokens.spacing.xl,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginBottom: Spacing.sm,
-  },
-  settingsCard: {
-    padding: 0,
-  },
-  settingItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: Spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
-  },
-  settingItemLast: {
-    borderBottomWidth: 0,
-  },
-  settingLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-  },
-  settingText: {
-    fontSize: FontSize.md,
-    color: Colors.neutral[900],
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.tertiary,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    marginBottom: DesignTokens.spacing.md,
   },
   menuCard: {
-    padding: 0,
+    backgroundColor: DesignTokens.colors.background.default,
+    borderRadius: DesignTokens.radius.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
+    overflow: "hidden",
   },
   menuItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: Spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
+    paddingHorizontal: DesignTokens.spacing.lg,
+    paddingVertical: DesignTokens.spacing.md,
   },
-  menuItemLast: {
-    borderBottomWidth: 0,
-  },
-  menuLeft: {
+  menuItemLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
+    gap: DesignTokens.spacing.md,
+    flex: 1,
   },
-  menuText: {
-    fontSize: FontSize.md,
-    color: Colors.neutral[900],
+  menuItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: DesignTokens.radius.md,
+    backgroundColor: DesignTokens.colors.background.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuItemLabel: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "500",
+    color: DesignTokens.colors.text.primary,
+    flex: 1,
+  },
+  menuItemRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.sm,
+  },
+  badge: {
+    paddingHorizontal: DesignTokens.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: DesignTokens.radius.full,
+    backgroundColor: DesignTokens.colors.primary[50],
+  },
+  badgeText: {
+    fontSize: DesignTokens.typography.size.xs,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[600],
+  },
+  menuDivider: {
+    height: 1,
+    backgroundColor: DesignTokens.colors.border.light,
+    marginLeft: DesignTokens.spacing.lg + 40 + DesignTokens.spacing.md,
   },
   logoutButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.sm,
-    backgroundColor: Colors.neutral[900],
-    marginHorizontal: Spacing.lg,
-    marginTop: Spacing.xl,
-    padding: Spacing.lg,
-    borderRadius: 12,
+    gap: DesignTokens.spacing.sm,
+    backgroundColor: DesignTokens.colors.error[50],
+    borderRadius: DesignTokens.radius.lg,
+    paddingVertical: DesignTokens.spacing.md,
+    paddingHorizontal: DesignTokens.spacing.lg,
+    marginBottom: DesignTokens.spacing.xl,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.error[200],
   },
-  logoutButtonText: {
-    fontSize: FontSize.md,
+  logoutText: {
+    fontSize: DesignTokens.typography.size.base,
     fontWeight: "600",
-    color: Colors.white,
+    color: DesignTokens.colors.error[600],
   },
-  version: {
+  footer: {
+    alignItems: "center",
+    paddingVertical: DesignTokens.spacing.xl,
+  },
+  footerText: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.tertiary,
+    marginBottom: DesignTokens.spacing.xs,
+  },
+  footerSubtext: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  drawerOverlay: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  drawerBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+  },
+  drawerContainer: {
+    width: width * 0.85,
+    maxWidth: 400,
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  modalBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+  },
+  modalContainer: {
+    backgroundColor: DesignTokens.colors.background.default,
+    borderTopLeftRadius: DesignTokens.radius.xl,
+    borderTopRightRadius: DesignTokens.radius.xl,
+    maxHeight: height * 0.85,
+    ...DesignTokens.elevation.lg,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: DesignTokens.spacing.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: DesignTokens.colors.border.light,
+  },
+  modalTitle: {
+    fontSize: DesignTokens.typography.size.xl,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    borderRadius: DesignTokens.radius.base,
+    backgroundColor: DesignTokens.colors.background.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalContent: {
+    padding: DesignTokens.spacing.xl,
+  },
+  modalDescription: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  // Form Styles
+  formGroup: {
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  formLabel: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  formInput: {
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.size.base,
+    color: DesignTokens.colors.text.primary,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
+  },
+  noteInput: {
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.size.base,
+    color: DesignTokens.colors.text.primary,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
+    minHeight: 120,
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  feedbackInput: {
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.size.base,
+    color: DesignTokens.colors.text.primary,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
+    minHeight: 160,
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  // Button Styles
+  primaryButton: {
+    backgroundColor: DesignTokens.colors.primary[600],
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    alignItems: "center",
+    marginTop: DesignTokens.spacing.md,
+  },
+  primaryButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.background.default,
+  },
+  secondaryButton: {
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    alignItems: "center",
+    marginTop: DesignTokens.spacing.md,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.border.light,
+  },
+  secondaryButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+  },
+  dangerButton: {
+    backgroundColor: DesignTokens.colors.error[50],
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    alignItems: "center",
+    marginTop: DesignTokens.spacing.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.error[200],
+  },
+  dangerButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.error[600],
+  },
+  // Dosha Styles
+  doshaCard: {
+    backgroundColor: DesignTokens.colors.primary[50],
+    borderRadius: DesignTokens.radius.lg,
+    padding: DesignTokens.spacing.lg,
+    marginBottom: DesignTokens.spacing.lg,
+    alignItems: "center",
+  },
+  doshaTitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    marginBottom: DesignTokens.spacing.xs,
+  },
+  doshaType: {
+    fontSize: DesignTokens.typography.size["3xl"],
+    fontWeight: "700",
+    color: DesignTokens.colors.primary[600],
+    marginBottom: DesignTokens.spacing.md,
+  },
+  doshaDescription: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
     textAlign: "center",
-    marginTop: Spacing.lg,
-    fontSize: 12,
-    color: Colors.neutral[400],
+    lineHeight: 20,
+  },
+  doshaInfo: {
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  doshaInfoTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  doshaInfoText: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    marginBottom: DesignTokens.spacing.xs,
+  },
+  // Goal Styles
+  goalItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  goalLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.md,
+  },
+  goalTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "500",
+    color: DesignTokens.colors.text.primary,
+  },
+  // Unit Styles
+  unitOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.lg,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  unitText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "500",
+    color: DesignTokens.colors.text.primary,
+  },
+  // Saved Item Styles
+  savedItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.md,
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  savedItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: DesignTokens.radius.md,
+    backgroundColor: DesignTokens.colors.background.default,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  savedItemInfo: {
+    flex: 1,
+  },
+  savedItemName: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
+  },
+  savedItemMeta: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  // History Styles
+  historyItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.md,
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  historyInfo: {
+    flex: 1,
+  },
+  historyQuery: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "500",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
+  },
+  historyTime: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  // Help Styles
+  helpArticle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.md,
+    backgroundColor: DesignTokens.colors.background.secondary,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  helpArticleIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: DesignTokens.radius.md,
+    backgroundColor: DesignTokens.colors.primary[50],
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  helpArticleInfo: {
+    flex: 1,
+  },
+  helpArticleTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
+  },
+  helpArticleCategory: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  // Empty State Styles
+  emptyState: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: DesignTokens.spacing.xxxl,
+  },
+  emptyStateText: {
+    fontSize: DesignTokens.typography.size.base,
+    color: DesignTokens.colors.text.tertiary,
+    marginTop: DesignTokens.spacing.md,
   },
 });

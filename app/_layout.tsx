@@ -9,6 +9,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import "react-native-reanimated";
+import "@/i18n";
 
 import { useColorScheme } from "@/hooks/useColorScheme";
 
@@ -56,6 +57,8 @@ function RootLayoutNav() {
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="plant-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="remedy-detail" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

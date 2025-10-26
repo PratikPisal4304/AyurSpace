@@ -1,0 +1,227 @@
+{
+  "common": {
+    "appName": "AyurSpace",
+    "home": "Home",
+    "discover": "Discover",
+    "remedies": "Remedies",
+    "profile": "Profile",
+    "search": "Search",
+    "searchPlaceholder": "Search...",
+    "filter": "Filter",
+    "sort": "Sort",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "done": "Done",
+    "close": "Close",
+    "settings": "Settings",
+    "language": "Language",
+    "logout": "Logout",
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success",
+    "tryAgain": "Try Again"
+  },
+  "navigation": {
+    "home": "Home",
+    "discover": "Discover",
+    "encyclopedia": "Encyclopedia",
+    "remedies": "Remedies",
+    "wellness": "Wellness",
+    "profile": "Profile",
+    "camera": "Scan Plant",
+    "chat": "AI Assistant",
+    "settings": "Settings",
+    "about": "About Us",
+    "help": "Help & Support",
+    "feedback": "Feedback"
+  },
+  "home": {
+    "greeting": "Namaste",
+    "welcome": "Welcome to AyurSpace",
+    "subtitle": "Your journey to holistic wellness",
+    "quickActions": "Quick Actions",
+    "scanPlant": "Scan Plant",
+    "askAI": "Ask AI",
+    "explore": "Explore",
+    "myRemedy": "My Remedies",
+    "recentActivity": "Recent Activity",
+    "popularRemedies": "Popular Remedies",
+    "todayTip": "Today's Tip",
+    "doshaBalance": "Dosha Balance",
+    "stats": {
+      "remediesTried": "Remedies Tried",
+      "plantsScanned": "Plants Scanned",
+      "daysStreak": "Days Streak"
+    }
+  },
+  "discover": {
+    "title": "Discover",
+    "subtitle": "Explore Ayurvedic herbs and plants",
+    "plants": "plants",
+    "noResults": "No Plants Found",
+    "noResultsSubtitle": "Try different search terms or categories",
+    "categories": {
+      "all": "All",
+      "medicinal": "Medicinal",
+      "aromatic": "Aromatic",
+      "culinary": "Culinary",
+      "ornamental": "Ornamental"
+    },
+    "plantDetails": "Plant Details",
+    "benefits": "Benefits",
+    "uses": "Uses",
+    "growingTips": "Growing Tips",
+    "scientificName": "Scientific Name",
+    "family": "Family",
+    "commonNames": "Common Names"
+  },
+  "remedies": {
+    "title": "Remedies",
+    "subtitle": "Natural healing solutions",
+    "remedies": "remedies",
+    "noResults": "No Remedies Found",
+    "noResultsSubtitle": "Try adjusting your search or filters",
+    "categories": {
+      "all": "All",
+      "generalHealth": "General Health",
+      "digestion": "Digestion",
+      "mentalHealth": "Mental Health",
+      "respiratory": "Respiratory",
+      "beauty": "Beauty",
+      "painManagement": "Pain Management"
+    },
+    "filters": {
+      "all": "All",
+      "trending": "Trending",
+      "seasonal": "Seasonal",
+      "tried": "Tried"
+    },
+    "sort": {
+      "popular": "Popular",
+      "rating": "Rating",
+      "duration": "Duration"
+    },
+    "difficulty": {
+      "easy": "Easy",
+      "medium": "Medium",
+      "advanced": "Advanced"
+    },
+    "details": {
+      "ingredients": "Ingredients",
+      "steps": "Steps",
+      "benefits": "Benefits",
+      "precautions": "Precautions",
+      "bestTime": "Best Time",
+      "duration": "Duration",
+      "rating": "Rating"
+    },
+    "actions": {
+      "tryIt": "Try it",
+      "share": "Share",
+      "favorite": "Favorite",
+      "notes": "Notes",
+      "reminder": "Set Reminder"
+    },
+    "empty": "No remedies found",
+    "markAsTried": "Mark as Tried"
+  },
+  "profile": {
+    "title": "Profile",
+    "subtitle": "Manage your wellness journey",
+    "userName": "User Name",
+    "editProfile": "Edit Profile",
+    "name": "Name",
+    "email": "Email",
+    "phone": "Phone",
+    "dosha": "Dosha Type",
+    "preferences": "Preferences",
+    "notifications": "Notifications",
+    "privacy": "Privacy",
+    "termsAndConditions": "Terms & Conditions",
+    "doshaTypes": {
+      "vata": "Vata",
+      "pitta": "Pitta",
+      "kapha": "Kapha"
+    },
+    "stats": {
+      "joined": "Joined",
+      "remediesTried": "Remedies Tried",
+      "favorites": "Favorites",
+      "plantsScanned": "Plants Scanned"
+    },
+    "plantsDiscovered": "Plants",
+    "remediesTried": "Remedies",
+    "daysStreak": "Days",
+    "account": "Account",
+    "personalInfo": "Personal Information",
+    "doshaProfile": "Dosha Profile",
+    "healthGoals": "Health Goals",
+    "content": "Content",
+    "savedPlants": "Saved Plants",
+    "searchHistory": "Search History",
+    "myNotes": "My Notes",
+    "support": "Support",
+    "helpCenter": "Help Center",
+    "sendFeedback": "Send Feedback",
+    "about": "About",
+    "units": "Units",
+    "logout": "Logout"
+  },
+  "camera": {
+    "title": "Scan Plant",
+    "subtitle": "Point camera at plant to identify",
+    "scanInstruction": "Align plant in frame",
+    "scanning": "Scanning...",
+    "identified": "Identified",
+    "notIdentified": "Could not identify",
+    "tryAgain": "Try Again",
+    "permissions": {
+      "title": "Camera Permission Required",
+      "message": "We need camera access to scan plants",
+      "grant": "Grant Permission"
+    }
+  },
+  "chat": {
+    "title": "AI Assistant",
+    "subtitle": "Ask anything about Ayurveda",
+    "inputPlaceholder": "Type your question...",
+    "exampleQuestions": "Example Questions",
+    "examples": {
+      "remedy": "What remedy for headache?",
+      "dosha": "How to balance my dosha?",
+      "diet": "What should I eat for better digestion?"
+    }
+  },
+  "wellness": {
+    "title": "Wellness",
+    "subtitle": "Track your holistic health",
+    "sections": {
+      "doshaQuiz": "Dosha Quiz",
+      "mealPlan": "Meal Plan",
+      "yoga": "Yoga & Exercise",
+      "meditation": "Meditation",
+      "sleepTracker": "Sleep Tracker",
+      "waterIntake": "Water Intake"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "notifications": "Notifications",
+    "language": "Language",
+    "theme": "Theme",
+    "privacy": "Privacy & Security",
+    "about": "About",
+    "version": "Version",
+    "rateApp": "Rate App",
+    "shareApp": "Share App",
+    "clearCache": "Clear Cache",
+    "languages": {
+      "en": "English",
+      "hi": "हिंदी",
+      "mr": "मराठी"
+    }
+  }
+}

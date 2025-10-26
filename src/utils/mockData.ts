@@ -1,20 +1,20 @@
-import { Plant, Remedy, DoshaType } from "@/types";
+import { Plant, Remedy, DoshaType } from "@/src/types";
 
 export const MOCK_PLANTS: Plant[] = [
   {
     id: "1",
     name: "Tulsi (Holy Basil)",
+    hindi: "तुलसी",
     scientificName: "Ocimum sanctum",
-    imageUrl: "https://via.placeholder.com/400x300/22c55e/ffffff?text=Tulsi",
+    image: "https://via.placeholder.com/400x300/22c55e/ffffff?text=Tulsi",
     description:
       'Sacred plant in Ayurveda, known as the "Queen of Herbs". Powerful adaptogen with numerous health benefits.',
-    doshaTypes: ["vata", "kapha"],
-    medicinalProperties: [
-      "Antibacterial",
-      "Antiviral",
-      "Adaptogenic",
-      "Immunomodulator",
-      "Anti-inflammatory",
+    doshas: ["vata", "kapha"],
+    benefits: [
+      "Boosts immunity",
+      "Reduces stress",
+      "Improves respiratory health",
+      "Supports heart health",
     ],
     uses: [
       "Boosts immunity",
@@ -22,26 +22,30 @@ export const MOCK_PLANTS: Plant[] = [
       "Improves respiratory health",
       "Supports heart health",
     ],
-    lifespan: "Perennial",
-    origin: "India",
+    rating: 4.8,
+    category: "Medicinal Herb",
+    difficulty: "Easy",
+    season: ["All Year"],
+    dosage: "2-3 fresh leaves daily or 1 cup tulsi tea",
+    precautions: "Consult doctor if pregnant or on blood thinners",
+    growingTips: "Grows well in warm climate with adequate sunlight",
+    harvestTime: "Throughout the year",
     isBookmarked: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
   },
   {
     id: "2",
     name: "Ashwagandha",
+    hindi: "अश्वगंधा",
     scientificName: "Withania somnifera",
-    imageUrl:
-      "https://via.placeholder.com/400x300/16a34a/ffffff?text=Ashwagandha",
+    image: "https://via.placeholder.com/400x300/16a34a/ffffff?text=Ashwagandha",
     description:
       'Ancient medicinal herb known as "Indian Ginseng". Powerful adaptogen for stress relief.',
-    doshaTypes: ["vata", "kapha"],
-    medicinalProperties: [
-      "Adaptogenic",
-      "Anti-stress",
-      "Neuroprotective",
-      "Anti-inflammatory",
+    doshas: ["vata", "kapha"],
+    benefits: [
+      "Reduces anxiety and stress",
+      "Improves brain function",
+      "Enhances strength and vitality",
+      "Supports thyroid function",
     ],
     uses: [
       "Reduces anxiety and stress",
@@ -49,51 +53,61 @@ export const MOCK_PLANTS: Plant[] = [
       "Enhances strength and vitality",
       "Supports thyroid function",
     ],
-    lifespan: "Perennial shrub",
-    origin: "India, Middle East",
+    rating: 4.7,
+    category: "Adaptogenic Herb",
+    difficulty: "Moderate",
+    season: ["Winter"],
+    dosage: "300-500mg extract twice daily",
+    precautions: "Avoid during pregnancy, may interact with thyroid medication",
+    growingTips: "Requires dry climate and well-drained soil",
+    harvestTime: "After 180 days",
     isBookmarked: true,
-    createdAt: new Date(),
-    updatedAt: new Date(),
   },
   {
     id: "3",
     name: "Neem",
+    hindi: "नीम",
     scientificName: "Azadirachta indica",
-    imageUrl: "https://via.placeholder.com/400x300/15803d/ffffff?text=Neem",
+    image: "https://via.placeholder.com/400x300/15803d/ffffff?text=Neem",
     description:
       'Versatile medicinal tree known as "Village Pharmacy". Used for centuries in traditional medicine.',
-    doshaTypes: ["pitta", "kapha"],
-    medicinalProperties: [
-      "Antibacterial",
-      "Antifungal",
-      "Antiviral",
-      "Blood purifier",
-    ],
-    uses: [
-      "Treats skin conditions",
+    doshas: ["pitta", "kapha"],
+    benefits: [
       "Purifies blood",
+      "Treats skin conditions",
       "Supports dental health",
       "Boosts immunity",
     ],
-    lifespan: "Long-lived tree",
-    origin: "Indian subcontinent",
+    uses: [
+      "Purifies blood",
+      "Treats skin conditions",
+      "Supports dental health",
+      "Boosts immunity",
+    ],
+    rating: 4.6,
+    category: "Medicinal Tree",
+    difficulty: "Easy",
+    season: ["All Year"],
+    dosage: "1-2 neem capsules daily or neem tea",
+    precautions: "Not for long-term use, avoid during pregnancy",
+    growingTips: "Grows in tropical and subtropical regions",
+    harvestTime: "Leaves throughout year, fruits in summer",
     isBookmarked: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
   },
   {
     id: "4",
     name: "Turmeric",
+    hindi: "हल्दी",
     scientificName: "Curcuma longa",
-    imageUrl: "https://via.placeholder.com/400x300/eab308/ffffff?text=Turmeric",
+    image: "https://via.placeholder.com/400x300/eab308/ffffff?text=Turmeric",
     description:
       "Golden spice with powerful anti-inflammatory properties. Contains curcumin, a potent antioxidant.",
-    doshaTypes: ["kapha", "vata"],
-    medicinalProperties: [
-      "Anti-inflammatory",
-      "Antioxidant",
-      "Antimicrobial",
-      "Hepatoprotective",
+    doshas: ["kapha", "vata"],
+    benefits: [
+      "Reduces inflammation",
+      "Supports joint health",
+      "Improves digestion",
+      "Enhances skin complexion",
     ],
     uses: [
       "Reduces inflammation",
@@ -101,37 +115,46 @@ export const MOCK_PLANTS: Plant[] = [
       "Improves digestion",
       "Enhances skin complexion",
     ],
-    lifespan: "Perennial rhizome",
-    origin: "Southeast Asia",
+    rating: 4.9,
+    category: "Culinary & Medicinal",
+    difficulty: "Easy",
+    season: ["Monsoon", "Winter"],
+    dosage: "1-3g powder daily or 400-600mg curcumin extract",
+    precautions: "May interact with blood thinners, avoid high doses",
+    growingTips: "Requires warm, humid climate with rich soil",
+    harvestTime: "7-10 months after planting",
     isBookmarked: true,
-    createdAt: new Date(),
-    updatedAt: new Date(),
   },
   {
     id: "5",
     name: "Brahmi",
+    hindi: "ब्राह्मी",
     scientificName: "Bacopa monnieri",
-    imageUrl: "https://via.placeholder.com/400x300/4ade80/ffffff?text=Brahmi",
+    image: "https://via.placeholder.com/400x300/4ade80/ffffff?text=Brahmi",
     description:
-      "Brain tonic herb that enhances memory and cognitive function. Revered in Ayurvedic texts.",
-    doshaTypes: ["pitta", "kapha"],
-    medicinalProperties: [
-      "Neuroprotective",
-      "Memory enhancer",
-      "Antioxidant",
-      "Anxiolytic",
+      "Memory-enhancing herb used in Ayurveda for centuries. Excellent brain tonic and nootropic.",
+    doshas: ["vata", "pitta", "kapha"],
+    benefits: [
+      "Enhances memory and cognition",
+      "Reduces anxiety",
+      "Supports learning",
+      "Neuroprotective effects",
     ],
     uses: [
-      "Improves memory and learning",
+      "Enhances memory and cognition",
       "Reduces anxiety",
-      "Enhances cognitive function",
-      "Supports mental clarity",
+      "Supports learning",
+      "Neuroprotective effects",
     ],
-    lifespan: "Perennial creeper",
-    origin: "India",
+    rating: 4.5,
+    category: "Nootropic Herb",
+    difficulty: "Easy",
+    season: ["All Year"],
+    dosage: "300mg extract twice daily",
+    precautions: "May cause digestive upset in some people",
+    growingTips: "Grows in wetlands and aquatic environments",
+    harvestTime: "60-90 days after planting",
     isBookmarked: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
   },
 ];
 
@@ -193,7 +216,7 @@ export const MOCK_REMEDIES: Remedy[] = [
 ];
 
 export const getDoshaColor = (dosha: DoshaType): string => {
-  const colors = {
+  const colors: Record<DoshaType, string> = {
     vata: "#8b5cf6", // Purple
     pitta: "#ef4444", // Red
     kapha: "#3b82f6", // Blue
@@ -202,7 +225,7 @@ export const getDoshaColor = (dosha: DoshaType): string => {
 };
 
 export const getDoshaDescription = (dosha: DoshaType): string => {
-  const descriptions = {
+  const descriptions: Record<DoshaType, string> = {
     vata: "Air and space elements. Creative, energetic, quick-thinking.",
     pitta: "Fire and water elements. Intense, intelligent, goal-oriented.",
     kapha: "Earth and water elements. Calm, steady, nurturing.",

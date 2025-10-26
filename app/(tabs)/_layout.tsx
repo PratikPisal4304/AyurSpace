@@ -1,43 +1,51 @@
 import { Tabs } from "expo-router";
 import React from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Colors } from "@/constants/Colors";
+import { useTranslation } from "react-i18next";
+import { DesignTokens } from "@/constants/DesignTokens";
 
 export default function TabLayout() {
+  const { t } = useTranslation();
+
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.sacred.saffron,
-        tabBarInactiveTintColor: Colors.neutral[500],
+        tabBarActiveTintColor: DesignTokens.colors.primary[600],
+        tabBarInactiveTintColor: DesignTokens.colors.neutral[400],
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: Colors.white,
-          borderTopWidth: 0,
-          height: Platform.OS === "ios" ? 88 : 68,
-          paddingBottom: Platform.OS === "ios" ? 28 : 12,
-          paddingTop: 12,
-          shadowColor: Colors.black,
+          backgroundColor: DesignTokens.colors.background.default,
+          borderTopWidth: 1,
+          borderTopColor: DesignTokens.colors.border.light,
+          height: Platform.OS === "ios" ? 85 : 65,
+          paddingBottom: Platform.OS === "ios" ? 25 : 10,
+          paddingTop: 10,
+          paddingHorizontal: 8,
+          elevation: 8,
+          shadowColor: "#000",
           shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 12,
-          elevation: 10,
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: "600",
           marginTop: 4,
+        },
+        tabBarItemStyle: {
+          paddingVertical: 4,
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "ज्ञानकोश",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons
-              name="book-open-page-variant"
-              size={size}
+          title: t("navigation.home"),
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "home" : "home-outline"}
+              size={24}
               color={color}
             />
           ),
@@ -46,42 +54,11 @@ export default function TabLayout() {
       <Tabs.Screen
         name="discover"
         options={{
-          title: "खोजें",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="compass" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="camera"
-        options={{
-          title: "स्कैन",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons
-              name="flower-tulip"
-              size={size + 2}
-              color={color}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="wellness"
-        options={{
-          title: "स्वास्थ्य",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="spa" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="chat"
-        options={{
-          title: "सहायक",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons
-              name="chat-processing"
-              size={size}
+          title: t("navigation.discover"),
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "compass" : "compass-outline"}
+              size={24}
               color={color}
             />
           ),
@@ -90,11 +67,11 @@ export default function TabLayout() {
       <Tabs.Screen
         name="remedies"
         options={{
-          title: "उपचार",
-          tabBarIcon: ({ color, size }) => (
+          title: t("navigation.remedies"),
+          tabBarIcon: ({ color, focused }) => (
             <MaterialCommunityIcons
-              name="meditation"
-              size={size}
+              name={focused ? "bottle-tonic-plus" : "bottle-tonic-plus-outline"}
+              size={26}
               color={color}
             />
           ),
@@ -103,10 +80,40 @@ export default function TabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "प्रोफाइल",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle" size={size} color={color} />
+          title: t("navigation.profile"),
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person" : "person-outline"}
+              size={24}
+              color={color}
+            />
           ),
+        }}
+      />
+
+      {/* Hidden screens - accessible via navigation but not in tab bar */}
+      <Tabs.Screen
+        name="camera"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="wellness"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="chat"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="home"
+        options={{
+          href: null,
         }}
       />
     </Tabs>

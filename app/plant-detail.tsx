@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -8,24 +8,138 @@ import {
   TouchableOpacity,
   Dimensions,
   Animated,
+  Platform,
+  Alert,
+  Share,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Colors, Spacing, FontSize, BorderRadius } from "@/constants/Colors";
 import { Button } from "@/components/common/Button";
+import { usePlantsStore } from "@/store/usePlantsStore";
+import plantsData from "@/data/plants.json";
 
 const { width } = Dimensions.get("window");
 
 export default function PlantDetailModal() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const [isBookmarked, setIsBookmarked] = useState(false);
+
+  // Global state
+  const {
+    favoritePlants,
+    toggleFavorite,
+    addToRecentlyViewed,
+    grownPlants,
+    markAsGrowing,
+    unmarkAsGrowing,
+  } = usePlantsStore();
+
   const [selectedTab, setSelectedTab] = useState<
     "overview" | "uses" | "preparation" | "cultivation"
   >("overview");
   const [showFullDescription, setShowFullDescription] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const scrollY = new Animated.Value(0);
+  const tabFadeAnim = new Animated.Value(1);
+
+  // Animate tab changes
+  const handleTabChange = (
+    tab: "overview" | "uses" | "preparation" | "cultivation"
+  ) => {
+    Animated.sequence([
+      Animated.timing(tabFadeAnim, {
+        toValue: 0,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(tabFadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start();
+    setSelectedTab(tab);
+  };
+
+  // Handle refresh
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    setImageError(false);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1000);
+  }, []);
+
+  // Get plant ID from params
+  const plantId = (params.id as string) || (params.name as string) || "tulsi";
+
+  // Find the actual plant data from plants.json
+  const foundPlant = plantsData.find(
+    (p: any) =>
+      p.id === plantId || p.name.toLowerCase() === plantId.toLowerCase()
+  );
+
+  // Check if bookmarked/growing
+  const isBookmarked = favoritePlants.includes(plantId);
+  const isGrowing = grownPlants.includes(plantId);
+
+  // Track recently viewed
+  useEffect(() => {
+    if (plantId && foundPlant) {
+      addToRecentlyViewed(plantId);
+    }
+  }, [plantId, foundPlant]);
+
+  // Handle bookmark toggle with feedback
+  const handleToggleBookmark = () => {
+    try {
+      toggleFavorite(plantId);
+      // Optional: Add haptic feedback or toast notification
+    } catch (error) {
+      console.error("Error toggling bookmark:", error);
+      Alert.alert("Error", "Failed to update bookmark");
+    }
+  };
+
+  // Handle growing toggle with feedback
+  const handleToggleGrowing = () => {
+    try {
+      if (isGrowing) {
+        unmarkAsGrowing(plantId);
+        Alert.alert("Success", `Removed ${plant.name} from growing list`);
+      } else {
+        markAsGrowing(plantId);
+        Alert.alert("Success", `Added ${plant.name} to growing list`);
+      }
+    } catch (error) {
+      console.error("Error toggling growing status:", error);
+      Alert.alert("Error", "Failed to update growing status");
+    }
+  };
+
+  // Handle share functionality
+  const handleShare = async () => {
+    try {
+      const message = `🌿 ${plant.name}\n\n🔬 Scientific Name: ${
+        plant.scientificName
+      }\n\n✨ Benefits:\n${plant.benefits
+        .map((b: string) => `• ${b}`)
+        .join("\n")}\n\n📖 Description: ${plant.description.substring(
+        0,
+        200
+      )}...\n\nDiscover more Ayurvedic herbs with AyurSpace!`;
+
+      await Share.share({
+        message,
+        title: `${plant.name} - AyurSpace`,
+      });
+    } catch (error) {
+      console.error("Error sharing:", error);
+      Alert.alert("Error", "Failed to share plant details");
+    }
+  };
 
   const headerOpacity = scrollY.interpolate({
     inputRange: [0, 100],
@@ -33,53 +147,88 @@ export default function PlantDetailModal() {
     extrapolate: "clamp",
   });
 
-  // Parse parameters with fallback to Tulsi data
-  const plantData = {
-    name: (params.name as string) || "Tulsi",
-    hindi: (params.hindi as string) || "तुलसी",
-    scientificName: (params.scientificName as string) || "Ocimum sanctum",
-    image:
-      (params.image as string) || "https://picsum.photos/seed/tulsi/800/400",
-    rating: params.rating ? parseFloat(params.rating as string) : 4.8,
-    doshas: params.doshas
-      ? JSON.parse(params.doshas as string)
-      : ["Vata", "Kapha"],
-    benefits: params.benefits
-      ? JSON.parse(params.benefits as string)
-      : ["Immunity", "Respiratory", "Stress Relief"],
-    category: (params.category as string) || "Herbs",
-    difficulty: (params.difficulty as string) || "Easy",
-    season: params.season
-      ? JSON.parse(params.season as string)
-      : ["Summer", "Monsoon"],
-    description:
-      (params.description as string) ||
-      "Holy Basil, known as the 'Queen of Herbs', is one of the most sacred plants in India.",
-    uses: params.uses
-      ? JSON.parse(params.uses as string)
-      : [
+  // If plant not found, show error and redirect
+  useEffect(() => {
+    if (!foundPlant) {
+      Alert.alert(
+        "Plant Not Found",
+        "The requested plant could not be found.",
+        [
+          {
+            text: "Go Back",
+            onPress: () => router.back(),
+          },
+        ]
+      );
+    }
+  }, [foundPlant, router]);
+
+  // Use found plant data or show loading/error
+  const plantData = foundPlant
+    ? {
+        name: foundPlant.name,
+        hindi: foundPlant.hindi || foundPlant.name,
+        scientificName: foundPlant.scientificName,
+        image: foundPlant.image || "https://picsum.photos/seed/tulsi/800/400",
+        rating: foundPlant.rating || 4.8,
+        doshas: foundPlant.doshas || ["Vata", "Kapha"],
+        benefits: foundPlant.benefits || [
+          "Immunity",
+          "Respiratory",
+          "Stress Relief",
+        ],
+        category: foundPlant.category || "Herbs",
+        difficulty: foundPlant.difficulty || "Easy",
+        season: foundPlant.season || ["Summer", "Monsoon"],
+        description:
+          foundPlant.description ||
+          "A sacred medicinal plant with numerous health benefits.",
+        uses: foundPlant.uses || [
           "Common cold and cough",
           "Fever reduction",
           "Stress and anxiety relief",
         ],
-    dosage:
-      (params.dosage as string) ||
-      "5-10 fresh leaves daily or 300-600mg extract twice daily",
-    precautions:
-      (params.precautions as string) ||
-      "Avoid during pregnancy. May lower blood sugar levels.",
-    growingTips:
-      (params.growingTips as string) ||
-      "Grows well in warm climate with well-drained soil.",
-    harvestTime: (params.harvestTime as string) || "90-120 days after planting",
-  };
+        dosage:
+          foundPlant.dosage ||
+          "5-10 fresh leaves daily or 300-600mg extract twice daily",
+        precautions:
+          foundPlant.precautions ||
+          "Consult a healthcare professional before use.",
+        growingTips:
+          foundPlant.growingTips ||
+          "Grows well in warm climate with well-drained soil.",
+        harvestTime: foundPlant.harvestTime || "90-120 days after planting",
+      }
+    : {
+        name: "Tulsi",
+        hindi: "तुलसी",
+        scientificName: "Ocimum sanctum",
+        image: "https://picsum.photos/seed/tulsi/800/400",
+        rating: 4.8,
+        doshas: ["Vata", "Kapha"],
+        benefits: ["Immunity", "Respiratory", "Stress Relief"],
+        category: "Herbs",
+        difficulty: "Easy",
+        season: ["Summer", "Monsoon"],
+        description:
+          "Holy Basil, known as the 'Queen of Herbs', is one of the most sacred plants in India.",
+        uses: [
+          "Common cold and cough",
+          "Fever reduction",
+          "Stress and anxiety relief",
+        ],
+        dosage: "5-10 fresh leaves daily or 300-600mg extract twice daily",
+        precautions: "Avoid during pregnancy. May lower blood sugar levels.",
+        growingTips: "Grows well in warm climate with well-drained soil.",
+        harvestTime: "90-120 days after planting",
+      };
 
   const plant = {
     name: plantData.name,
     hindi: plantData.hindi,
     englishName: plantData.name,
     scientificName: plantData.scientificName,
-    family: "Lamiaceae",
+    family: plantData.category || "Lamiaceae",
     image: plantData.image,
     rating: plantData.rating,
     reviews: 342,
@@ -91,89 +240,53 @@ export default function PlantDetailModal() {
       potency: "Light",
     },
     description: plantData.description,
-    benefits: plantData.benefits.map((benefit: string) => benefit),
-    uses: [
-      {
-        title: `${plantData.name} Tea`,
-        method: plantData.dosage.split("or")[0] || "Follow recommended dosage",
-        timing: "As recommended",
-        benefits: plantData.benefits[0] || "Overall wellness",
-      },
-      {
-        title: "Powder Form",
-        method: plantData.dosage.split("or")[1] || plantData.dosage,
-        timing: "Twice daily after meals",
-        benefits: "Overall wellness, as needed",
-      },
-      {
-        title: "Traditional Use",
-        method: "Follow traditional Ayurvedic guidelines",
-        timing: "Early morning",
-        benefits: "Purification, immunity",
-      },
-      {
-        title: "Essential Oil",
-        method: "Add 2-3 drops to diffuser or carrier oil",
-        timing: "As needed",
-        benefits: "Aromatherapy, stress relief",
-      },
-    ],
-    precautions: plantData.precautions
-      .split(".")
-      .filter((p: string) => p.trim()),
-    dosage: {
-      leaf: plantData.dosage.split("or")[0] || plantData.dosage,
-      powder: plantData.dosage,
-      extract: plantData.dosage,
-      tea: "As recommended",
-    },
-    composition: [
-      "Active compounds vary by plant",
-      "Consult detailed resources",
-    ],
-    cultivation: {
-      climate: plantData.season.join(", "),
-      soil: plantData.growingTips,
-      sunlight: `${plantData.difficulty} to grow`,
-      water: "As needed for species",
-      harvest: plantData.harvestTime,
-    },
+    benefits: plantData.benefits,
+    uses: plantData.uses,
+    dosage: plantData.dosage,
+    precautions: plantData.precautions,
+    difficulty: plantData.difficulty,
+    season: plantData.season,
+    growingTips: plantData.growingTips,
+    harvestTime: plantData.harvestTime,
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      {/* Animated Header */}
+    <View style={styles.container}>
+      {/* Animated Header with Plant Name */}
       <Animated.View
         style={[
-          styles.header,
+          styles.animatedHeader,
           {
-            backgroundColor: headerOpacity.interpolate({
-              inputRange: [0, 1],
-              outputRange: ["transparent", Colors.white],
-            }),
+            opacity: headerOpacity,
+            transform: [
+              {
+                translateY: headerOpacity.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-50, 0],
+                }),
+              },
+            ],
           },
         ]}
       >
         <TouchableOpacity
-          style={styles.backButton}
+          style={styles.headerBackButton}
           onPress={() => router.back()}
         >
           <Ionicons name="arrow-back" size={24} color={Colors.neutral[900]} />
         </TouchableOpacity>
-        <Animated.Text style={[styles.headerTitle, { opacity: headerOpacity }]}>
-          {plant.name}
-        </Animated.Text>
+        <Text style={styles.animatedHeaderTitle}>{plant.name}</Text>
         <TouchableOpacity
           style={[
-            styles.bookmarkButton,
-            isBookmarked && styles.bookmarkButtonActive,
+            styles.headerBookmarkButton,
+            isBookmarked && styles.headerBookmarkButtonActive,
           ]}
-          onPress={() => setIsBookmarked(!isBookmarked)}
+          onPress={handleToggleBookmark}
         >
           <Ionicons
             name={isBookmarked ? "bookmark" : "bookmark-outline"}
             size={24}
-            color={isBookmarked ? Colors.white : Colors.sacred.saffron}
+            color={isBookmarked ? Colors.white : Colors.neutral[900]}
           />
         </TouchableOpacity>
       </Animated.View>
@@ -188,8 +301,77 @@ export default function PlantDetailModal() {
       >
         {/* Hero Image with Gradient Overlay */}
         <View style={styles.heroContainer}>
-          <Image source={{ uri: plant.image }} style={styles.heroImage} />
+          {!imageError ? (
+            <Animated.Image
+              source={{ uri: plant.image }}
+              style={[
+                styles.heroImage,
+                {
+                  transform: [
+                    {
+                      translateY: scrollY.interpolate({
+                        inputRange: [-300, 0, 300],
+                        outputRange: [-150, 0, 150],
+                        extrapolate: "clamp",
+                      }),
+                    },
+                    {
+                      scale: scrollY.interpolate({
+                        inputRange: [-300, 0],
+                        outputRange: [1.5, 1],
+                        extrapolate: "clamp",
+                      }),
+                    },
+                  ],
+                },
+              ]}
+              onError={() => setImageError(true)}
+            />
+          ) : (
+            <View style={[styles.heroImage, styles.heroImagePlaceholder]}>
+              <Ionicons
+                name="leaf"
+                size={80}
+                color={Colors.sacred.tulsi}
+                style={{ opacity: 0.3 }}
+              />
+            </View>
+          )}
           <View style={styles.heroGradient} />
+
+          {/* Floating Back Button */}
+          <TouchableOpacity
+            style={styles.floatingBackButton}
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+          >
+            <Ionicons name="arrow-back" size={24} color={Colors.neutral[900]} />
+          </TouchableOpacity>
+
+          {/* Floating Bookmark Button */}
+          <TouchableOpacity
+            style={[
+              styles.floatingBookmarkButton,
+              isBookmarked && styles.floatingBookmarkButtonActive,
+            ]}
+            onPress={handleToggleBookmark}
+            activeOpacity={0.8}
+            accessible={true}
+            accessibilityLabel={
+              isBookmarked ? "Remove from favorites" : "Add to favorites"
+            }
+            accessibilityRole="button"
+          >
+            <Ionicons
+              name={isBookmarked ? "bookmark" : "bookmark-outline"}
+              size={24}
+              color={isBookmarked ? Colors.white : Colors.neutral[900]}
+            />
+          </TouchableOpacity>
+
           <View style={styles.heroOverlay}>
             <View style={styles.heroRating}>
               <Ionicons name="star" size={16} color={Colors.sacred.turmeric} />
@@ -208,6 +390,18 @@ export default function PlantDetailModal() {
               <Text style={styles.plantHindi}>{plant.hindi}</Text>
               <Text style={styles.scientificName}>{plant.scientificName}</Text>
             </View>
+
+            {/* Growing Status Badge */}
+            {isGrowing && (
+              <View style={styles.growingBadge}>
+                <MaterialCommunityIcons
+                  name="sprout"
+                  size={16}
+                  color={Colors.sacred.tulsi}
+                />
+                <Text style={styles.growingBadgeText}>Growing</Text>
+              </View>
+            )}
           </View>
 
           {/* Dosha Tags with Icons */}
@@ -244,32 +438,76 @@ export default function PlantDetailModal() {
             ))}
           </View>
 
-          {/* Quick Stats Cards */}
+          {/* Quick Stats Cards - Enhanced */}
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
-              <View style={styles.statIconContainer}>
-                <Ionicons name="leaf" size={20} color={Colors.sacred.tulsi} />
+              <View
+                style={[
+                  styles.statIconContainer,
+                  { backgroundColor: Colors.sacred.tulsi + "20" },
+                ]}
+              >
+                <Ionicons name="leaf" size={24} color={Colors.sacred.tulsi} />
               </View>
               <Text style={styles.statLabel}>English</Text>
-              <Text style={styles.statValue}>{plant.englishName}</Text>
+              <Text style={styles.statValue} numberOfLines={1}>
+                {plant.englishName}
+              </Text>
             </View>
             <View style={styles.statCard}>
-              <View style={styles.statIconContainer}>
+              <View
+                style={[
+                  styles.statIconContainer,
+                  { backgroundColor: Colors.sacred.saffron + "20" },
+                ]}
+              >
                 <Ionicons
                   name="flask"
-                  size={20}
+                  size={24}
                   color={Colors.sacred.saffron}
                 />
               </View>
               <Text style={styles.statLabel}>Family</Text>
-              <Text style={styles.statValue}>{plant.family}</Text>
+              <Text style={styles.statValue} numberOfLines={1}>
+                {plant.family}
+              </Text>
             </View>
           </View>
+
+          {/* Benefits Pills - New Section */}
+          {plant.benefits && plant.benefits.length > 0 && (
+            <View style={styles.benefitsSection}>
+              <View style={styles.sectionHeaderRow}>
+                <MaterialCommunityIcons
+                  name="heart-pulse"
+                  size={22}
+                  color={Colors.sacred.saffron}
+                />
+                <Text style={styles.sectionTitle}>Health Benefits</Text>
+              </View>
+              <View style={styles.benefitsPillsContainer}>
+                {plant.benefits.map((benefit: string, index: number) => (
+                  <View key={index} style={styles.benefitPill}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={16}
+                      color={Colors.sacred.tulsi}
+                    />
+                    <Text style={styles.benefitPillText}>{benefit}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
 
           {/* Properties with Enhanced Cards */}
           <View style={styles.propertiesCard}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="leaf" size={24} color={Colors.sacred.saffron} />
+              <MaterialCommunityIcons
+                name="flask-outline"
+                size={24}
+                color={Colors.sacred.saffron}
+              />
               <Text style={styles.propertiesTitle}>Ayurvedic Properties</Text>
             </View>
             <View style={styles.propertiesGrid}>
@@ -365,7 +603,11 @@ export default function PlantDetailModal() {
                 styles.tab,
                 selectedTab === "overview" && styles.tabActive,
               ]}
-              onPress={() => setSelectedTab("overview")}
+              onPress={() => handleTabChange("overview")}
+              activeOpacity={0.7}
+              accessible={true}
+              accessibilityLabel="Overview tab"
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -378,7 +620,11 @@ export default function PlantDetailModal() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.tab, selectedTab === "uses" && styles.tabActive]}
-              onPress={() => setSelectedTab("uses")}
+              onPress={() => handleTabChange("uses")}
+              activeOpacity={0.7}
+              accessible={true}
+              accessibilityLabel="Uses tab"
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -394,7 +640,11 @@ export default function PlantDetailModal() {
                 styles.tab,
                 selectedTab === "preparation" && styles.tabActive,
               ]}
-              onPress={() => setSelectedTab("preparation")}
+              onPress={() => handleTabChange("preparation")}
+              activeOpacity={0.7}
+              accessible={true}
+              accessibilityLabel="Safety tab"
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -410,7 +660,11 @@ export default function PlantDetailModal() {
                 styles.tab,
                 selectedTab === "cultivation" && styles.tabActive,
               ]}
-              onPress={() => setSelectedTab("cultivation")}
+              onPress={() => handleTabChange("cultivation")}
+              activeOpacity={0.7}
+              accessible={true}
+              accessibilityLabel="Grow tab"
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -424,285 +678,150 @@ export default function PlantDetailModal() {
           </View>
 
           {/* Tab Content */}
-          {selectedTab === "overview" && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Health Benefits</Text>
-              {plant.benefits.map((benefit: string, index: number) => (
-                <View key={index} style={styles.benefitItem}>
-                  <View style={styles.bulletPoint}>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={20}
-                      color={Colors.sacred.tulsi}
-                    />
-                  </View>
-                  <Text style={styles.benefitText}>{benefit}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {selectedTab === "uses" && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>How to Use Tulsi</Text>
-              <View style={styles.dosageCard}>
-                <Text style={styles.dosageTitle}>📊 Recommended Dosage</Text>
-                <View style={styles.dosageList}>
-                  <View style={styles.dosageItem}>
-                    <Text style={styles.dosageLabel}>Fresh Leaves:</Text>
-                    <Text style={styles.dosageValue}>{plant.dosage.leaf}</Text>
-                  </View>
-                  <View style={styles.dosageItem}>
-                    <Text style={styles.dosageLabel}>Powder:</Text>
-                    <Text style={styles.dosageValue}>
-                      {plant.dosage.powder}
-                    </Text>
-                  </View>
-                  <View style={styles.dosageItem}>
-                    <Text style={styles.dosageLabel}>Extract:</Text>
-                    <Text style={styles.dosageValue}>
-                      {plant.dosage.extract}
-                    </Text>
-                  </View>
-                  <View style={styles.dosageItem}>
-                    <Text style={styles.dosageLabel}>Tea:</Text>
-                    <Text style={styles.dosageValue}>{plant.dosage.tea}</Text>
-                  </View>
-                </View>
-              </View>
-
-              {plant.uses.map((use, index) => (
-                <View key={index} style={styles.useCard}>
-                  <View style={styles.useHeader}>
-                    <Ionicons
-                      name="medical"
-                      size={20}
-                      color={Colors.sacred.saffron}
-                    />
-                    <Text style={styles.useTitle}>{use.title}</Text>
-                  </View>
-                  <View style={styles.useDetails}>
-                    <View style={styles.useDetailRow}>
-                      <Ionicons
-                        name="list-outline"
-                        size={16}
-                        color={Colors.neutral[600]}
-                      />
-                      <Text style={styles.useMethod}>{use.method}</Text>
-                    </View>
-                    <View style={styles.useDetailRow}>
-                      <Ionicons
-                        name="time-outline"
-                        size={16}
-                        color={Colors.neutral[600]}
-                      />
-                      <Text style={styles.useTiming}>{use.timing}</Text>
-                    </View>
-                    <View style={styles.useDetailRow}>
+          <Animated.View style={{ opacity: tabFadeAnim }}>
+            {selectedTab === "overview" && (
+              <View style={styles.tabContent}>
+                <Text style={styles.sectionTitle}>Health Benefits</Text>
+                {plant.benefits.map((benefit: string, index: number) => (
+                  <View key={index} style={styles.benefitItem}>
+                    <View style={styles.bulletPoint}>
                       <Ionicons
                         name="checkmark-circle"
-                        size={16}
+                        size={20}
                         color={Colors.sacred.tulsi}
                       />
-                      <Text style={styles.useBenefits}>{use.benefits}</Text>
                     </View>
+                    <Text style={styles.benefitText}>{benefit}</Text>
                   </View>
-                </View>
-              ))}
+                ))}
+              </View>
+            )}
 
-              {/* Chemical Composition */}
-              <View style={styles.compositionCard}>
-                <Text style={styles.compositionTitle}>🧪 Active Compounds</Text>
-                <View style={styles.compositionList}>
-                  {plant.composition.map((compound, index) => (
-                    <View key={index} style={styles.compositionItem}>
-                      <Text style={styles.compositionText}>{compound}</Text>
+            {selectedTab === "uses" && (
+              <View style={styles.tabContent}>
+                <Text style={styles.sectionTitle}>Medical Uses</Text>
+                {plant.uses.map((use: string, index: number) => (
+                  <View key={index} style={styles.benefitItem}>
+                    <View style={styles.bulletPoint}>
+                      <Ionicons
+                        name="medical"
+                        size={20}
+                        color={Colors.sacred.saffron}
+                      />
                     </View>
-                  ))}
+                    <Text style={styles.benefitText}>{use}</Text>
+                  </View>
+                ))}
+
+                <View style={styles.dosageCard}>
+                  <Text style={styles.dosageTitle}>📊 Recommended Dosage</Text>
+                  <Text style={styles.dosageText}>{plant.dosage}</Text>
                 </View>
               </View>
-            </View>
-          )}
+            )}
 
-          {selectedTab === "preparation" && (
-            <View style={styles.tabContent}>
-              <View style={styles.cautionBox}>
-                <Ionicons
-                  name="warning"
-                  size={24}
-                  color={Colors.sacred.turmeric}
-                />
-                <Text style={styles.cautionTitle}>Important Precautions</Text>
-              </View>
-              {plant.precautions.map((precaution, index) => (
-                <View key={index} style={styles.precautionItem}>
+            {selectedTab === "preparation" && (
+              <View style={styles.tabContent}>
+                <View style={styles.cautionBox}>
+                  <Ionicons
+                    name="warning"
+                    size={24}
+                    color={Colors.sacred.turmeric}
+                  />
+                  <Text style={styles.cautionTitle}>Important Precautions</Text>
+                </View>
+                <View style={styles.precautionItem}>
                   <Ionicons
                     name="alert-circle-outline"
                     size={18}
                     color={Colors.neutral[600]}
                   />
-                  <Text style={styles.precautionText}>{precaution}</Text>
+                  <Text style={styles.precautionText}>{plant.precautions}</Text>
                 </View>
-              ))}
 
-              <View style={styles.consultCard}>
-                <Ionicons
-                  name="medical"
-                  size={32}
-                  color={Colors.sacred.saffron}
-                />
-                <Text style={styles.consultTitle}>
-                  Consult an Ayurvedic Practitioner
-                </Text>
-                <Text style={styles.consultText}>
-                  For personalized dosage and treatment plans, it's recommended
-                  to consult with a qualified Ayurvedic doctor.
-                </Text>
+                <View style={styles.consultCard}>
+                  <Ionicons
+                    name="medical"
+                    size={32}
+                    color={Colors.sacred.saffron}
+                  />
+                  <Text style={styles.consultTitle}>
+                    Consult an Ayurvedic Practitioner
+                  </Text>
+                  <Text style={styles.consultText}>
+                    For personalized dosage and treatment plans, it's
+                    recommended to consult with a qualified Ayurvedic doctor.
+                  </Text>
+                </View>
               </View>
-            </View>
-          )}
+            )}
 
-          {selectedTab === "cultivation" && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Growing Tulsi at Home</Text>
+            {selectedTab === "cultivation" && (
+              <View style={styles.tabContent}>
+                <Text style={styles.sectionTitle}>Growing {plant.name}</Text>
 
-              <View style={styles.cultivationCard}>
-                <View style={styles.cultivationItem}>
-                  <View style={styles.cultivationIcon}>
+                <View style={styles.tipsCard}>
+                  <Text style={styles.tipsTitle}>🌱 Growing Tips</Text>
+                  <View style={styles.tipItem}>
                     <Ionicons
-                      name="sunny"
-                      size={24}
-                      color={Colors.sacred.turmeric}
-                    />
-                  </View>
-                  <View style={styles.cultivationInfo}>
-                    <Text style={styles.cultivationLabel}>Climate</Text>
-                    <Text style={styles.cultivationValue}>
-                      {plant.cultivation.climate}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cultivationItem}>
-                  <View style={styles.cultivationIcon}>
-                    <Ionicons
-                      name="earth"
-                      size={24}
-                      color={Colors.sacred.saffron}
-                    />
-                  </View>
-                  <View style={styles.cultivationInfo}>
-                    <Text style={styles.cultivationLabel}>Soil</Text>
-                    <Text style={styles.cultivationValue}>
-                      {plant.cultivation.soil}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cultivationItem}>
-                  <View style={styles.cultivationIcon}>
-                    <Ionicons
-                      name="sunny-outline"
-                      size={24}
-                      color={Colors.sacred.turmeric}
-                    />
-                  </View>
-                  <View style={styles.cultivationInfo}>
-                    <Text style={styles.cultivationLabel}>Sunlight</Text>
-                    <Text style={styles.cultivationValue}>
-                      {plant.cultivation.sunlight}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cultivationItem}>
-                  <View style={styles.cultivationIcon}>
-                    <Ionicons
-                      name="water"
-                      size={24}
-                      color={Colors.sacred.lotus}
-                    />
-                  </View>
-                  <View style={styles.cultivationInfo}>
-                    <Text style={styles.cultivationLabel}>Watering</Text>
-                    <Text style={styles.cultivationValue}>
-                      {plant.cultivation.water}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cultivationItem}>
-                  <View style={styles.cultivationIcon}>
-                    <Ionicons
-                      name="leaf"
-                      size={24}
+                      name="information-circle"
+                      size={18}
                       color={Colors.sacred.tulsi}
                     />
+                    <Text style={styles.tipText}>{plant.growingTips}</Text>
                   </View>
-                  <View style={styles.cultivationInfo}>
-                    <Text style={styles.cultivationLabel}>Harvest</Text>
-                    <Text style={styles.cultivationValue}>
-                      {plant.cultivation.harvest}
+                </View>
+
+                <View style={styles.tipsCard}>
+                  <Text style={styles.tipsTitle}>🕐 Harvest Time</Text>
+                  <View style={styles.tipItem}>
+                    <Ionicons
+                      name="time"
+                      size={18}
+                      color={Colors.sacred.saffron}
+                    />
+                    <Text style={styles.tipText}>{plant.harvestTime}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.tipsCard}>
+                  <Text style={styles.tipsTitle}>� Difficulty Level</Text>
+                  <View style={styles.tipItem}>
+                    <Ionicons
+                      name="stats-chart"
+                      size={18}
+                      color={Colors.sacred.lotus}
+                    />
+                    <Text style={styles.tipText}>{plant.difficulty}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.tipsCard}>
+                  <Text style={styles.tipsTitle}>🌤️ Best Season</Text>
+                  <View style={styles.tipItem}>
+                    <Ionicons
+                      name="sunny"
+                      size={18}
+                      color={Colors.sacred.turmeric}
+                    />
+                    <Text style={styles.tipText}>
+                      {plant.season.join(", ")}
                     </Text>
                   </View>
                 </View>
               </View>
-
-              <View style={styles.tipsCard}>
-                <Text style={styles.tipsTitle}>💡 Growing Tips</Text>
-                <View style={styles.tipItem}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={Colors.sacred.tulsi}
-                  />
-                  <Text style={styles.tipText}>
-                    Plant in spring after the last frost
-                  </Text>
-                </View>
-                <View style={styles.tipItem}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={Colors.sacred.tulsi}
-                  />
-                  <Text style={styles.tipText}>
-                    Pinch off flowers to promote leaf growth
-                  </Text>
-                </View>
-                <View style={styles.tipItem}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={Colors.sacred.tulsi}
-                  />
-                  <Text style={styles.tipText}>
-                    Harvest in the morning for best flavor
-                  </Text>
-                </View>
-                <View style={styles.tipItem}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={Colors.sacred.tulsi}
-                  />
-                  <Text style={styles.tipText}>
-                    Protect from frost in winter months
-                  </Text>
-                </View>
-              </View>
-            </View>
-          )}
+            )}
+          </Animated.View>
 
           {/* Action Buttons */}
           <View style={styles.actionsContainer}>
             <Button
-              title="Add to My Herbs"
-              variant="primary"
-              onPress={() => console.log("Add to herbs")}
+              title={isGrowing ? "Growing" : "Add to My Herbs"}
+              variant={isGrowing ? "secondary" : "primary"}
+              onPress={handleToggleGrowing}
               style={styles.actionButton}
             />
-            <TouchableOpacity style={styles.shareButton}>
+            <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
               <Ionicons
                 name="share-social"
                 size={24}
@@ -712,7 +831,7 @@ export default function PlantDetailModal() {
           </View>
         </View>
       </Animated.ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -721,73 +840,127 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background.lotus,
   },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+  animatedHeader: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 10,
+    height: 60,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    backgroundColor: Colors.white,
+    zIndex: 100,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.neutral[200],
     shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
+  animatedHeaderTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: "700",
     color: Colors.neutral[900],
+    flex: 1,
+    textAlign: "center",
+    marginHorizontal: Spacing.md,
   },
-  backButton: {
+  headerBackButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.white,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
   },
-  bookmarkButton: {
+  headerBookmarkButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.white,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
   },
-  bookmarkButtonActive: {
+  headerBookmarkButtonActive: {
     backgroundColor: Colors.sacred.saffron,
+  },
+  floatingBackButton: {
+    position: "absolute",
+    top: Spacing.lg,
+    left: Spacing.lg,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 0.5,
+    borderColor: "rgba(0,0,0,0.1)",
+  },
+  floatingBookmarkButton: {
+    position: "absolute",
+    top: Spacing.lg,
+    right: Spacing.lg,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 0.5,
+    borderColor: "rgba(0,0,0,0.1)",
+  },
+  floatingBookmarkButtonActive: {
+    backgroundColor: Colors.sacred.saffron,
+    borderColor: Colors.sacred.saffron,
   },
   heroContainer: {
     position: "relative",
-    height: 300,
+    height: 320,
+    overflow: "hidden",
   },
   heroImage: {
     width: "100%",
     height: "100%",
     resizeMode: "cover",
   },
+  heroImagePlaceholder: {
+    backgroundColor: Colors.neutral[100],
+    alignItems: "center",
+    justifyContent: "center",
+  },
   heroGradient: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: 100,
-    backgroundColor: "rgba(0,0,0,0.3)",
+    height: 150,
+    backgroundColor: "transparent",
+    ...Platform.select({
+      ios: {
+        background: "linear-gradient(to bottom, transparent, rgba(0,0,0,0.6))",
+      },
+      android: {
+        backgroundColor: "rgba(0,0,0,0.4)",
+      },
+      default: {
+        backgroundColor: "rgba(0,0,0,0.4)",
+      },
+    }),
   },
   heroOverlay: {
     position: "absolute",
@@ -817,9 +990,28 @@ const styles = StyleSheet.create({
   },
   titleSection: {
     marginBottom: Spacing.md,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
   titleContainer: {
     flex: 1,
+  },
+  growingBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.sacred.tulsi + "20",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.pill,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: Colors.sacred.tulsi,
+  },
+  growingBadgeText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: Colors.sacred.tulsi,
   },
   plantName: {
     fontSize: 32,
@@ -892,6 +1084,31 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: Colors.neutral[900],
     textAlign: "center",
+  },
+  benefitsSection: {
+    marginBottom: Spacing.lg,
+  },
+  benefitsPillsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  benefitPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.sacred.tulsi + "15",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.pill,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.sacred.tulsi + "30",
+  },
+  benefitPillText: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: Colors.sacred.tulsi,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -1121,6 +1338,11 @@ const styles = StyleSheet.create({
     color: Colors.neutral[900],
     marginBottom: Spacing.sm,
   },
+  dosageText: {
+    fontSize: 14,
+    color: Colors.neutral[700],
+    lineHeight: 22,
+  },
   dosageList: {
     gap: Spacing.xs,
   },
@@ -1289,5 +1511,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 2,
     borderColor: Colors.sacred.saffron,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
 });

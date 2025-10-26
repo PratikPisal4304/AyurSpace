@@ -12,6 +12,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Colors, Spacing, FontSize, BorderRadius } from "@/constants/Colors";
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
+import { WELLNESS_TIPS, DAILY_ROUTINES } from "../../src/data/wellnessData";
+import { DOSHA_DATA } from "../../src/data/doshaData";
 
 const { width } = Dimensions.get("window");
 

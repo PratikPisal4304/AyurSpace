@@ -1,0 +1,227 @@
+{
+  "common": {
+    "appName": "आयुर्स्पेस",
+    "home": "होम",
+    "discover": "शोधा",
+    "remedies": "उपाय",
+    "profile": "प्रोफाइल",
+    "search": "शोधा",
+    "searchPlaceholder": "शोधा...",
+    "filter": "फिल्टर",
+    "sort": "क्रमवारी",
+    "cancel": "रद्द करा",
+    "save": "जतन करा",
+    "delete": "हटवा",
+    "edit": "संपादित करा",
+    "done": "झाले",
+    "close": "बंद करा",
+    "settings": "सेटिंग्ज",
+    "language": "भाषा",
+    "logout": "लॉग आउट",
+    "loading": "लोड होत आहे...",
+    "error": "त्रुटी",
+    "success": "यश",
+    "tryAgain": "पुन्हा प्रयत्न करा"
+  },
+  "navigation": {
+    "home": "होम",
+    "discover": "शोधा",
+    "encyclopedia": "ज्ञानकोश",
+    "remedies": "उपाय",
+    "wellness": "आरोग्य",
+    "profile": "प्रोफाइल",
+    "camera": "वनस्पती स्कॅन करा",
+    "chat": "AI सहाय्यक",
+    "settings": "सेटिंग्ज",
+    "about": "आमच्याबद्दल",
+    "help": "मदत आणि समर्थन",
+    "feedback": "अभिप्राय"
+  },
+  "home": {
+    "greeting": "नमस्कार",
+    "welcome": "आयुर्स्पेसमध्ये आपले स्वागत आहे",
+    "subtitle": "समग्र आरोग्याचा तुमचा प्रवास",
+    "quickActions": "द्रुत क्रिया",
+    "scanPlant": "वनस्पती स्कॅन करा",
+    "askAI": "AI ला विचारा",
+    "explore": "शोधा",
+    "myRemedy": "माझे उपाय",
+    "recentActivity": "अलीकडील क्रियाकलाप",
+    "popularRemedies": "लोकप्रिय उपाय",
+    "todayTip": "आजची टिप",
+    "doshaBalance": "दोष संतुलन",
+    "stats": {
+      "remediesTried": "वापरलेले उपाय",
+      "plantsScanned": "स्कॅन केलेल्या वनस्पती",
+      "daysStreak": "दिवसांची स्ट्रीक"
+    }
+  },
+  "discover": {
+    "title": "शोधा",
+    "subtitle": "आयुर्वेदिक औषधी वनस्पती शोधा",
+    "plants": "वनस्पती",
+    "noResults": "वनस्पती सापडल्या नाहीत",
+    "noResultsSubtitle": "वेगळे शोध शब्द किंवा श्रेणी वापरा",
+    "categories": {
+      "all": "सर्व",
+      "medicinal": "औषधी",
+      "aromatic": "सुगंधी",
+      "culinary": "पाक",
+      "ornamental": "शोभेची"
+    },
+    "plantDetails": "वनस्पती तपशील",
+    "benefits": "फायदे",
+    "uses": "वापर",
+    "growingTips": "वाढण्याच्या टिपा",
+    "scientificName": "वैज्ञानिक नाव",
+    "family": "कुटुंब",
+    "commonNames": "सामान्य नावे"
+  },
+  "remedies": {
+    "title": "उपाय",
+    "subtitle": "नैसर्गिक उपचार उपाय",
+    "remedies": "उपाय",
+    "noResults": "उपाय सापडले नाहीत",
+    "noResultsSubtitle": "शोध किंवा फिल्टर समायोजित करा",
+    "categories": {
+      "all": "सर्व",
+      "generalHealth": "सामान्य आरोग्य",
+      "digestion": "पचन",
+      "mentalHealth": "मानसिक आरोग्य",
+      "respiratory": "श्वसन",
+      "beauty": "सौंदर्य",
+      "painManagement": "वेदना व्यवस्थापन"
+    },
+    "filters": {
+      "all": "सर्व",
+      "trending": "ट्रेंडिंग",
+      "seasonal": "हंगामी",
+      "tried": "वापरलेले"
+    },
+    "sort": {
+      "popular": "लोकप्रिय",
+      "rating": "रेटिंग",
+      "duration": "कालावधी"
+    },
+    "difficulty": {
+      "easy": "सोपे",
+      "medium": "मध्यम",
+      "advanced": "प्रगत"
+    },
+    "details": {
+      "ingredients": "घटक",
+      "steps": "पायऱ्या",
+      "benefits": "फायदे",
+      "precautions": "खबरदारी",
+      "bestTime": "सर्वोत्तम वेळ",
+      "duration": "कालावधी",
+      "rating": "रेटिंग"
+    },
+    "actions": {
+      "tryIt": "वापरून पहा",
+      "share": "शेअर करा",
+      "favorite": "आवडीचे",
+      "notes": "टिपा",
+      "reminder": "स्मरणपत्र सेट करा"
+    },
+    "empty": "कोणतेही उपाय आढळले नाहीत",
+    "markAsTried": "वापरले म्हणून चिन्हांकित करा"
+  },
+  "profile": {
+    "title": "प्रोफाइल",
+    "subtitle": "आपला आरोग्य प्रवास व्यवस्थापित करा",
+    "userName": "वापरकर्ता नाव",
+    "editProfile": "प्रोफाइल संपादित करा",
+    "name": "नाव",
+    "email": "ईमेल",
+    "phone": "फोन",
+    "dosha": "दोष प्रकार",
+    "preferences": "प्राधान्ये",
+    "notifications": "सूचना",
+    "privacy": "गोपनीयता",
+    "termsAndConditions": "अटी आणि शर्ती",
+    "doshaTypes": {
+      "vata": "वात",
+      "pitta": "पित्त",
+      "kapha": "कफ"
+    },
+    "stats": {
+      "joined": "सामील झाले",
+      "remediesTried": "वापरलेले उपाय",
+      "favorites": "आवडीचे",
+      "plantsScanned": "स्कॅन केलेल्या वनस्पती"
+    },
+    "plantsDiscovered": "वनस्पती",
+    "remediesTried": "उपाय",
+    "daysStreak": "दिवस",
+    "account": "खाते",
+    "personalInfo": "वैयक्तिक माहिती",
+    "doshaProfile": "दोष प्रोफाइल",
+    "healthGoals": "आरोग्य उद्दिष्टे",
+    "content": "सामग्री",
+    "savedPlants": "जतन केलेल्या वनस्पती",
+    "searchHistory": "शोध इतिहास",
+    "myNotes": "माझ्या नोट्स",
+    "support": "सहाय्य",
+    "helpCenter": "मदत केंद्र",
+    "sendFeedback": "अभिप्राय पाठवा",
+    "about": "बद्दल",
+    "units": "एकक",
+    "logout": "लॉग आउट"
+  },
+  "camera": {
+    "title": "वनस्पती स्कॅन करा",
+    "subtitle": "ओळखण्यासाठी वनस्पतीकडे कॅमेरा लावा",
+    "scanInstruction": "फ्रेममध्ये वनस्पती संरेखित करा",
+    "scanning": "स्कॅनिंग...",
+    "identified": "ओळखले",
+    "notIdentified": "ओळखू शकलो नाही",
+    "tryAgain": "पुन्हा प्रयत्न करा",
+    "permissions": {
+      "title": "कॅमेरा परवानगी आवश्यक",
+      "message": "वनस्पती स्कॅन करण्यासाठी आम्हाला कॅमेरा प्रवेश आवश्यक आहे",
+      "grant": "परवानगी द्या"
+    }
+  },
+  "chat": {
+    "title": "AI सहाय्यक",
+    "subtitle": "आयुर्वेदाबद्दल काहीही विचारा",
+    "inputPlaceholder": "तुमचा प्रश्न टाइप करा...",
+    "exampleQuestions": "उदाहरण प्रश्न",
+    "examples": {
+      "remedy": "डोकेदुखीसाठी काय उपाय?",
+      "dosha": "माझा दोष कसा संतुलित करायचा?",
+      "diet": "चांगल्या पचनासाठी मी काय खावे?"
+    }
+  },
+  "wellness": {
+    "title": "आरोग्य",
+    "subtitle": "तुमच्या समग्र आरोग्याचा मागोवा घ्या",
+    "sections": {
+      "doshaQuiz": "दोष क्विझ",
+      "mealPlan": "जेवण योजना",
+      "yoga": "योग आणि व्यायाम",
+      "meditation": "ध्यान",
+      "sleepTracker": "झोप ट्रॅकर",
+      "waterIntake": "पाणी सेवन"
+    }
+  },
+  "settings": {
+    "title": "सेटिंग्ज",
+    "general": "सामान्य",
+    "notifications": "सूचना",
+    "language": "भाषा",
+    "theme": "थीम",
+    "privacy": "गोपनीयता आणि सुरक्षा",
+    "about": "बद्दल",
+    "version": "आवृत्ती",
+    "rateApp": "अॅप रेट करा",
+    "shareApp": "अॅप शेअर करा",
+    "clearCache": "कॅशे साफ करा",
+    "languages": {
+      "en": "English",
+      "hi": "हिंदी",
+      "mr": "मराठी"
+    }
+  }
+}

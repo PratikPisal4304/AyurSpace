@@ -1,472 +1,1115 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
   Image,
   Alert,
   ActivityIndicator,
-  Animated,
+  Dimensions,
+  StatusBar,
+  ScrollView,
+  FlatList,
+  Modal,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import {
-  Colors,
-  Spacing,
-  FontSize,
-  BorderRadius,
-  Shadows,
-} from "@/constants/Colors";
-import { Card } from "@/components/common/Card";
-import { Button } from "@/components/common/Button";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { DesignTokens } from "@/constants/DesignTokens";
 import { useRouter } from "expo-router";
+import { usePlantsStore } from "@/store/usePlantsStore";
+import { useLanguageStore } from "@/store/useLanguageStore";
+import { BilingualText } from "@/components/common/BilingualText";
+import { identifyPlant } from "@/services/plantIdentification";
+import {
+  shareScanAsText,
+  shareScanWithImage,
+  copyScanToClipboard,
+  exportHistoryAsJSON,
+  exportHistoryAsCSV,
+  generateCarePDF,
+  shareQuickSummary,
+} from "@/services/shareService";
+import {
+  getPlantCareGuide,
+  getDailyChecklist,
+  getPestPreventionTips,
+  getPropagationTips,
+  type CareTip,
+} from "@/services/plantCareService";
 
-interface ScanHistory {
-  id: string;
-  plant: string;
-  confidence: number;
-  date: string;
-  thumbnail: string;
-}
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const SCAN_HISTORY_KEY = "@ayurspace_scan_history";
 
 interface IdentificationResult {
+  id: string;
   name: string;
   scientificName: string;
   confidence: number;
   benefits: string[];
   dosha: string;
-  alternativeMatches?: {
+  imageUri: string;
+  timestamp: number;
+  alternativeMatches?: Array<{
     name: string;
     confidence: number;
-  }[];
+  }>;
 }
 
-const tips = [
-  "💡 Use good lighting for better results",
-  "🍃 Capture leaves and flowers if possible",
-  "📸 Keep the camera steady and focused",
-  "🌿 Show multiple angles for accuracy",
+const TIPS = [
+  {
+    icon: "���",
+    textKey: "camera.tip1",
+    text: "Use good lighting for better results",
+  },
+  {
+    icon: "��",
+    textKey: "camera.tip2",
+    text: "Capture leaves and flowers clearly",
+  },
+  {
+    icon: "���",
+    textKey: "camera.tip3",
+    text: "Keep the camera steady and focused",
+  },
+  {
+    icon: "���",
+    textKey: "camera.tip4",
+    text: "Show multiple angles for accuracy",
+  },
+  { icon: "☀️", textKey: "camera.tip5", text: "Natural daylight works best" },
+  {
+    icon: "���",
+    textKey: "camera.tip6",
+    text: "Get close but keep the plant in focus",
+  },
 ];
 
 export default function CameraScreen() {
   const router = useRouter();
-  const [scannedImage, setScannedImage] = useState<string | null>(null);
+  const cameraRef = useRef<CameraView>(null);
+  const [permission, requestPermission] = useCameraPermissions();
+
+  const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState<IdentificationResult | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
-  const [currentTipIndex, setCurrentTipIndex] = useState(0);
-  const [showTips, setShowTips] = useState(true);
-  const [scanCount, setScanCount] = useState(3);
-  const [scanHistory] = useState<ScanHistory[]>([
-    {
-      id: "1",
-      plant: "Tulsi (Holy Basil)",
-      confidence: 95,
-      date: "Today",
-      thumbnail: "🌿",
-    },
-    {
-      id: "2",
-      plant: "Neem",
-      confidence: 92,
-      date: "Yesterday",
-      thumbnail: "🍃",
-    },
-    {
-      id: "3",
-      plant: "Ashwagandha",
-      confidence: 88,
-      date: "2 days ago",
-      thumbnail: "🌱",
-    },
-  ]);
+  const [showCamera, setShowCamera] = useState(false);
+  const [flash, setFlash] = useState<"off" | "on">("off");
+  const [scanHistory, setScanHistory] = useState<IdentificationResult[]>([]);
+  const [currentTip, setCurrentTip] = useState(0);
+  const [todayScans, setTodayScans] = useState(0);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  const [showCareGuide, setShowCareGuide] = useState(false);
+  const [careTips, setCareTips] = useState<CareTip[]>([]);
+  const [useAPI, setUseAPI] = useState(false); // Toggle for API vs local identification
 
-  const handleTakePhoto = () => {
-    // Simulate taking a photo
-    setScannedImage("https://via.placeholder.com/300");
+  const { searchPlants } = usePlantsStore();
+  const { currentLanguage } = useLanguageStore();
+
+  // Load scan history
+  useEffect(() => {
+    loadScanHistory();
+  }, []);
+
+  // Rotate tips every 5 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTip((prev) => (prev + 1) % TIPS.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const loadScanHistory = async () => {
+    try {
+      const history = await AsyncStorage.getItem(SCAN_HISTORY_KEY);
+      if (history) {
+        const parsed = JSON.parse(history);
+        setScanHistory(parsed);
+
+        // Count today's scans
+        const today = new Date().setHours(0, 0, 0, 0);
+        const todayCount = parsed.filter(
+          (scan: IdentificationResult) =>
+            new Date(scan.timestamp).setHours(0, 0, 0, 0) === today
+        ).length;
+        setTodayScans(todayCount);
+      }
+    } catch (error) {
+      console.error("Error loading scan history:", error);
+    }
+  };
+
+  const saveScanToHistory = async (scan: IdentificationResult) => {
+    try {
+      const newHistory = [scan, ...scanHistory].slice(0, 50); // Keep last 50
+      await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(newHistory));
+      setScanHistory(newHistory);
+      setTodayScans((prev) => prev + 1);
+    } catch (error) {
+      console.error("Error saving scan:", error);
+    }
+  };
+
+  const handleOpenCamera = async () => {
+    if (!permission?.granted) {
+      const result = await requestPermission();
+      if (!result.granted) {
+        Alert.alert(
+          "Permission Needed",
+          "Camera access is required to scan plants"
+        );
+        return;
+      }
+    }
+    setShowCamera(true);
+    setCapturedImage(null);
     setResult(null);
   };
 
-  const handleGallery = () => {
-    // Simulate gallery selection
-    setScannedImage("https://via.placeholder.com/300");
-    setResult(null);
+  const capturePhoto = async () => {
+    if (!cameraRef.current) return;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      if (photo) {
+        setCapturedImage(photo.uri);
+        setShowCamera(false);
+        // Auto-identify after capture
+        setTimeout(() => handleIdentifyPlant(photo.uri), 300);
+      }
+    } catch (error) {
+      Alert.alert("Error", "Failed to capture photo");
+    }
   };
 
-  const handleAnalyze = () => {
-    if (!scannedImage) {
+  const handleGallery = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: "images" as any,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setCapturedImage(result.assets[0].uri);
+        setResult(null);
+      }
+    } catch (error) {
+      Alert.alert("Error", "Failed to pick image");
+    }
+  };
+
+  const handleIdentifyPlant = async (imageUri?: string) => {
+    const uri = imageUri || capturedImage;
+    if (!uri) {
       Alert.alert("No Image", "Please capture or select an image first");
       return;
     }
 
     setIsAnalyzing(true);
-    setResult(null);
+    try {
+      // Use the new identification service with API support
+      const plants = searchPlants("");
+      const identificationResult = await identifyPlant(uri, plants, useAPI);
 
-    // Simulate AI analysis
-    setTimeout(() => {
+      // Map to our IdentificationResult format
+      const identified: IdentificationResult = {
+        id: Date.now().toString(),
+        name: identificationResult.mainResult.name,
+        scientificName: identificationResult.mainResult.scientificName,
+        confidence: identificationResult.mainResult.confidence,
+        benefits:
+          plants
+            .find((p) => p.name === identificationResult.mainResult.name)
+            ?.benefits?.slice(0, 4) || [],
+        dosha:
+          plants
+            .find((p) => p.name === identificationResult.mainResult.name)
+            ?.doshas?.join(", ") || "Balances all doshas",
+        imageUri: uri,
+        timestamp: Date.now(),
+        alternativeMatches: identificationResult.alternatives.map((alt) => ({
+          name: alt.name,
+          confidence: alt.confidence,
+        })),
+      };
+
+      setResult(identified);
+      await saveScanToHistory(identified);
+
+      // Load care tips for the identified plant
+      loadCareTips(identified);
+    } catch (error) {
+      console.error("Identification error:", error);
+      Alert.alert("Error", "Failed to analyze image. Please try again.");
+    } finally {
       setIsAnalyzing(false);
-      setScanCount((prev) => prev + 1);
-      setResult({
-        name: "Tulsi (Holy Basil)",
-        scientificName: "Ocimum tenuiflorum",
-        confidence: 95,
-        benefits: [
-          "Boosts immunity",
-          "Reduces stress",
-          "Improves respiratory health",
-          "Anti-inflammatory properties",
-        ],
-        dosha: "Balances Kapha & Vata",
-        alternativeMatches: [
-          { name: "Sweet Basil", confidence: 78 },
-          { name: "Thai Basil", confidence: 65 },
-        ],
-      });
-    }, 2000);
+    }
   };
 
-  const nextTip = () => {
-    setCurrentTipIndex((prev) => (prev + 1) % tips.length);
+  const loadCareTips = (scan: IdentificationResult) => {
+    try {
+      const careGuide = getPlantCareGuide(scan.name, scan.dosha);
+      const dailyTips = getDailyChecklist();
+
+      // Combine top tips from different categories
+      const topTips = [
+        ...careGuide.watering.slice(0, 2),
+        ...careGuide.sunlight.slice(0, 2),
+        ...careGuide.ayurvedic.slice(0, 2),
+        ...dailyTips.slice(0, 2),
+      ];
+
+      setCareTips(topTips);
+    } catch (error) {
+      console.error("Error loading care tips:", error);
+    }
   };
 
-  React.useEffect(() => {
-    const interval = setInterval(nextTip, 4000);
-    return () => clearInterval(interval);
-  }, []);
+  const handleShare = () => {
+    if (!result) return;
+    setShowShareMenu(true);
+  };
 
-  return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header with History Toggle */}
-        <View style={styles.header}>
-          <View>
-            <View style={styles.iconCircle}>
-              <MaterialCommunityIcons
-                name="flower-tulip"
-                size={40}
-                color={Colors.sacred.saffron}
-              />
-            </View>
-            <Text style={styles.title}>पौधे की पहचान</Text>
-            <Text style={styles.titleEnglish}>Plant Scanner</Text>
-          </View>
-          <View style={styles.headerRight}>
-            <View style={styles.scanCountBadge}>
-              <Ionicons name="scan" size={16} color={Colors.sacred.saffron} />
-              <Text style={styles.scanCountText}>{scanCount} today</Text>
-            </View>
+  const handleViewCareGuide = () => {
+    if (!result) return;
+    setShowCareGuide(true);
+  };
+
+  const handleExportHistory = () => {
+    Alert.alert("Export History", "Choose export format:", [
+      { text: "JSON", onPress: () => exportHistoryAsJSON(scanHistory) },
+      { text: "CSV", onPress: () => exportHistoryAsCSV(scanHistory) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const handleRetake = () => {
+    setCapturedImage(null);
+    setResult(null);
+  };
+
+  const handleHistoryItemPress = (scan: IdentificationResult) => {
+    setCapturedImage(scan.imageUri);
+    setResult(scan);
+  };
+
+  // Camera View
+  if (showCamera && permission?.granted) {
+    return (
+      <View style={styles.cameraContainer}>
+        <StatusBar barStyle="light-content" />
+        <CameraView
+          ref={cameraRef}
+          style={styles.camera}
+          facing="back"
+          enableTorch={flash === "on"}
+        />
+        {/* Overlay UI with absolute positioning */}
+        <View style={styles.cameraHeader}>
+          <TouchableOpacity
+            style={styles.cameraIconButton}
+            onPress={() => setShowCamera(false)}
+          >
+            <Ionicons name="close" size={28} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.cameraIconButton}
+            onPress={() => setFlash(flash === "off" ? "on" : "off")}
+          >
+            <Ionicons
+              name={flash === "on" ? "flash" : "flash-off"}
+              size={28}
+              color="#fff"
+            />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.guideOverlay}>
+          <View style={styles.guideBorder} />
+          <Text style={styles.guideText}>Frame the plant within the box</Text>
+        </View>
+
+        <View style={styles.cameraFooter}>
+          <View style={styles.captureButtonContainer}>
             <TouchableOpacity
-              style={styles.historyButton}
-              onPress={() => setShowHistory(!showHistory)}
+              style={styles.captureButton}
+              onPress={capturePhoto}
             >
-              <Ionicons
-                name={showHistory ? "close" : "time-outline"}
-                size={24}
-                color={Colors.sacred.saffron}
-              />
+              <View style={styles.captureInner} />
             </TouchableOpacity>
           </View>
         </View>
+      </View>
+    );
+  }
 
-        {/* Scan History */}
-        {showHistory && (
-          <Card style={styles.historyCard}>
-            <Text style={styles.historyTitle}>Recent Scans</Text>
-            {scanHistory.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.historyItem}
-                onPress={() => router.push("/plant-detail")}
-              >
-                <Text style={styles.historyEmoji}>{item.thumbnail}</Text>
-                <View style={styles.historyInfo}>
-                  <Text style={styles.historyPlant}>{item.plant}</Text>
-                  <Text style={styles.historyDate}>{item.date}</Text>
-                </View>
-                <View style={styles.confidenceBadge}>
-                  <Text style={styles.confidenceText}>{item.confidence}%</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </Card>
+  // Main Scanner View
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <StatusBar barStyle="dark-content" />
+
+      {/* Header */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <BilingualText
+            english="Plant Scanner"
+            hindi="पौधा स्कैनर"
+            style={styles.headerTitle}
+          />
+          <View style={styles.statsRow}>
+            <View style={styles.statBadge}>
+              <Ionicons
+                name="scan"
+                size={14}
+                color={DesignTokens.colors.primary[600]}
+              />
+              <Text style={styles.statText}>{todayScans} today</Text>
+            </View>
+            <View style={styles.statBadge}>
+              <Ionicons
+                name="time"
+                size={14}
+                color={DesignTokens.colors.primary[600]}
+              />
+              <Text style={styles.statText}>{scanHistory.length} total</Text>
+            </View>
+          </View>
+        </View>
+        <View style={styles.headerIcon}>
+          <MaterialCommunityIcons
+            name="leaf"
+            size={32}
+            color={DesignTokens.colors.primary[600]}
+          />
+        </View>
+      </View>
+
+      <ScrollView
+        style={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* API Settings Banner */}
+        <View style={styles.apiSettingsBanner}>
+          <View style={styles.apiSettingsContent}>
+            <MaterialCommunityIcons
+              name="cloud-sync"
+              size={20}
+              color={DesignTokens.colors.primary[600]}
+            />
+            <View style={styles.apiSettingsText}>
+              <Text style={styles.apiSettingsTitle}>
+                AI-Powered Identification
+              </Text>
+              <Text style={styles.apiSettingsSubtitle}>
+                {useAPI
+                  ? "Using Google Vision & Plant.id APIs"
+                  : "Using enhanced local recognition"}
+              </Text>
+            </View>
+          </View>
+          <Switch
+            value={useAPI}
+            onValueChange={setUseAPI}
+            trackColor={{
+              false: DesignTokens.colors.neutral[300],
+              true: DesignTokens.colors.primary[400],
+            }}
+            thumbColor={
+              useAPI
+                ? DesignTokens.colors.primary[600]
+                : DesignTokens.colors.neutral[100]
+            }
+          />
+        </View>
+
+        {/* Tip Banner */}
+        <View style={styles.tipBanner}>
+          <Text style={styles.tipIcon}>{TIPS[currentTip].icon}</Text>
+          <Text style={styles.tipText}>{TIPS[currentTip].text}</Text>
+        </View>
+
+        {/* Image Preview */}
+        {capturedImage ? (
+          <View style={styles.previewContainer}>
+            <Image
+              source={{ uri: capturedImage }}
+              style={styles.previewImage}
+            />
+            <TouchableOpacity
+              style={styles.retakeButton}
+              onPress={handleRetake}
+            >
+              <Ionicons name="close-circle" size={32} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.placeholderContainer}>
+            <View style={styles.placeholderIcon}>
+              <MaterialCommunityIcons
+                name="camera-outline"
+                size={64}
+                color={DesignTokens.colors.neutral[400]}
+              />
+            </View>
+            <BilingualText
+              english="No image selected"
+              hindi="कोई चित्र नहीं"
+              style={styles.placeholderText}
+            />
+            <BilingualText
+              english="Capture or choose a photo to begin"
+              hindi="शुरू करने के लिए फोटो लें या चुनें"
+              style={styles.placeholderSubtext}
+            />
+          </View>
         )}
 
-        {/* Scan Area */}
-        <Card style={styles.scanArea}>
-          {scannedImage ? (
-            <View style={styles.imageContainer}>
-              <Image source={{ uri: scannedImage }} style={styles.image} />
-              <TouchableOpacity
-                style={styles.removeButton}
-                onPress={() => {
-                  setScannedImage(null);
-                  setResult(null);
-                }}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={32}
-                  color={Colors.neutral[700]}
-                />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.placeholder}>
-              <MaterialCommunityIcons
-                name="leaf"
-                size={80}
-                color={Colors.neutral[300]}
-              />
-              <Text style={styles.placeholderText}>
-                Capture or select a plant image
-              </Text>
-              <Text style={styles.placeholderSubtext}>
-                We'll identify it using AI
-              </Text>
-            </View>
-          )}
-        </Card>
+        {/* Analyzing Indicator */}
+        {isAnalyzing && (
+          <View style={styles.analyzingContainer}>
+            <ActivityIndicator
+              size="large"
+              color={DesignTokens.colors.primary[600]}
+            />
+            <BilingualText
+              english="Analyzing plant..."
+              hindi="पौधे का विश्लेषण..."
+              style={styles.analyzingText}
+            />
+          </View>
+        )}
 
-        {/* Analysis Result */}
-        {result && (
-          <Card style={styles.resultCard}>
+        {/* Result Card */}
+        {result && !isAnalyzing && (
+          <View style={styles.resultCard}>
             <View style={styles.resultHeader}>
-              <View>
+              <View style={styles.resultInfo}>
                 <Text style={styles.resultName}>{result.name}</Text>
                 <Text style={styles.resultScientific}>
                   {result.scientificName}
                 </Text>
               </View>
-              <View style={styles.confidenceBadgeLarge}>
-                <Text style={styles.confidenceTextLarge}>
+              <View
+                style={[
+                  styles.confidenceBadge,
+                  {
+                    backgroundColor:
+                      result.confidence >= 90
+                        ? DesignTokens.colors.success[100]
+                        : result.confidence >= 80
+                        ? DesignTokens.colors.info[100]
+                        : DesignTokens.colors.warning[100],
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.confidenceText,
+                    {
+                      color:
+                        result.confidence >= 90
+                          ? DesignTokens.colors.success[700]
+                          : result.confidence >= 80
+                          ? DesignTokens.colors.info[700]
+                          : DesignTokens.colors.warning[700],
+                    },
+                  ]}
+                >
                   {result.confidence}%
                 </Text>
-                <Text style={styles.confidenceLabel}>Confident</Text>
               </View>
             </View>
 
-            <View style={styles.doshaTag}>
-              <Ionicons name="fitness" size={16} color={Colors.kapha[600]} />
-              <Text style={styles.doshaText}>{result.dosha}</Text>
-            </View>
-
-            <Text style={styles.benefitsTitle}>Key Benefits:</Text>
-            {result.benefits.map((benefit, index) => (
-              <View key={index} style={styles.benefitItem}>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={20}
-                  color={Colors.sacred.tulsi}
-                />
-                <Text style={styles.benefitText}>{benefit}</Text>
-              </View>
-            ))}
-
-            <View style={styles.resultActions}>
-              <TouchableOpacity style={styles.actionButtonSmall}>
-                <Ionicons
-                  name="bookmark-outline"
-                  size={20}
-                  color={Colors.sacred.saffron}
-                />
-                <Text style={styles.actionTextSmall}>Save</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.actionButtonSmall}>
-                <Ionicons
-                  name="share-outline"
-                  size={20}
-                  color={Colors.sacred.saffron}
-                />
-                <Text style={styles.actionTextSmall}>Share</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.actionButtonSmall}
-                onPress={() => router.push("/plant-detail")}
-              >
-                <Ionicons
-                  name="information-circle-outline"
-                  size={20}
-                  color={Colors.sacred.saffron}
-                />
-                <Text style={styles.actionTextSmall}>Details</Text>
-              </TouchableOpacity>
-            </View>
-          </Card>
-        )}
-
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleTakePhoto}
-          >
-            <Ionicons name="camera" size={32} color={Colors.white} />
-            <Text style={styles.actionButtonText}>Take Photo</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.actionButton} onPress={handleGallery}>
-            <Ionicons name="images" size={32} color={Colors.white} />
-            <Text style={styles.actionButtonText}>Gallery</Text>
-          </TouchableOpacity>
-        </View>
-
-        {scannedImage && (
-          <>
-            {isAnalyzing ? (
-              <Card style={styles.loadingCard}>
-                <ActivityIndicator size="large" color={Colors.sacred.saffron} />
-                <Text style={styles.loadingText}>🔍 Analyzing plant...</Text>
-                <Text style={styles.loadingSubtext}>
-                  Our AI is identifying your plant
-                </Text>
-              </Card>
-            ) : (
-              <Button
-                title="विश्लेषण करें | Analyze Plant"
-                variant="primary"
-                onPress={handleAnalyze}
-                style={styles.analyzeButton}
-              />
-            )}
-          </>
-        )}
-
-        <Card style={styles.infoCard}>
-          <Text style={styles.infoTitle}>How it works</Text>
-          <View style={styles.infoItem}>
-            <Ionicons
-              name="camera-outline"
-              size={24}
-              color={Colors.sacred.saffron}
-            />
-            <Text style={styles.infoText}>
-              Take or upload a photo of the plant
-            </Text>
-          </View>
-          <View style={styles.infoItem}>
-            <Ionicons
-              name="scan-outline"
-              size={24}
-              color={Colors.sacred.saffron}
-            />
-            <Text style={styles.infoText}>AI analyzes the plant features</Text>
-          </View>
-          <View style={styles.infoItem}>
-            <Ionicons
-              name="leaf-outline"
-              size={24}
-              color={Colors.sacred.saffron}
-            />
-            <Text style={styles.infoText}>
-              Get detailed medicinal information
-            </Text>
-          </View>
-        </Card>
-
-        {/* Scanning Tips Carousel */}
-        {showTips && (
-          <Card style={styles.tipsCard}>
-            <View style={styles.tipsHeader}>
-              <Text style={styles.tipsTitle}>📸 Scanning Tips</Text>
-              <TouchableOpacity onPress={() => setShowTips(false)}>
-                <Ionicons
-                  name="close-circle"
-                  size={24}
-                  color={Colors.neutral[400]}
-                />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.tipsCarousel}>
-              <Text style={styles.tipText}>{tips[currentTipIndex]}</Text>
-            </View>
-            <View style={styles.tipsDotsContainer}>
-              {tips.map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.tipsDot,
-                    index === currentTipIndex && styles.tipsActiveDot,
-                  ]}
-                />
-              ))}
-            </View>
-          </Card>
-        )}
-
-        {/* Results with Alternative Matches */}
-        {result && (
-          <Card style={styles.resultCard}>
-            <View style={styles.resultHeader}>
-              <Text style={styles.resultTitle}>✅ Identified</Text>
-              <View style={styles.confidenceBadge}>
-                <Text style={styles.confidenceText}>{result.confidence}%</Text>
-              </View>
-            </View>
-            <Text style={styles.plantName}>{result.name}</Text>
-            <Text style={styles.scientificName}>{result.scientificName}</Text>
-
+            {/* Dosha Info */}
             <View style={styles.doshaContainer}>
-              <Ionicons
-                name="leaf-outline"
-                size={18}
-                color={Colors.sacred.saffron}
+              <MaterialCommunityIcons
+                name="yin-yang"
+                size={16}
+                color={DesignTokens.colors.primary[600]}
               />
               <Text style={styles.doshaText}>{result.dosha}</Text>
             </View>
 
-            <Text style={styles.benefitsTitle}>Key Benefits:</Text>
-            <View style={styles.benefitsList}>
-              {result.benefits.map((benefit, index) => (
-                <View key={index} style={styles.benefitItem}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={20}
-                    color={Colors.vata[500]}
-                  />
-                  <Text style={styles.benefitText}>{benefit}</Text>
-                </View>
-              ))}
-            </View>
+            {/* Benefits */}
+            {result.benefits.length > 0 && (
+              <View style={styles.benefitsContainer}>
+                <BilingualText
+                  english="Key Benefits"
+                  hindi="मुख्य लाभ"
+                  style={styles.benefitsTitle}
+                />
+                {result.benefits.map((benefit, index) => (
+                  <View key={index} style={styles.benefitRow}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color={DesignTokens.colors.success[600]}
+                    />
+                    <Text style={styles.benefitText}>{benefit}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* Alternative Matches */}
             {result.alternativeMatches &&
               result.alternativeMatches.length > 0 && (
-                <View style={styles.alternativeSection}>
-                  <Text style={styles.alternativeTitle}>
-                    🔍 Other Possibilities:
-                  </Text>
-                  {result.alternativeMatches.map((match, index) => (
-                    <View key={index} style={styles.alternativeMatch}>
-                      <View style={styles.alternativeMatchHeader}>
-                        <Text style={styles.alternativeMatchName}>
-                          {match.name}
-                        </Text>
-                        <Text style={styles.alternativeMatchConfidence}>
-                          {match.confidence}%
-                        </Text>
-                      </View>
-                      <View style={styles.alternativeBar}>
-                        <View
-                          style={[
-                            styles.alternativeBarFill,
-                            { width: `${match.confidence}%` },
-                          ]}
-                        />
-                      </View>
+                <View style={styles.alternativesContainer}>
+                  <BilingualText
+                    english="Alternative Matches"
+                    hindi="वैकल्पिक मिलान"
+                    style={styles.alternativesTitle}
+                  />
+                  {result.alternativeMatches.map((alt, index) => (
+                    <View key={index} style={styles.alternativeRow}>
+                      <Text style={styles.alternativeName}>{alt.name}</Text>
+                      <Text style={styles.alternativeConfidence}>
+                        {alt.confidence}%
+                      </Text>
                     </View>
                   ))}
                 </View>
               )}
 
-            <Button
-              title="पूर्ण विवरण देखें | View Full Details"
+            {/* View Details Button */}
+            <TouchableOpacity
+              style={styles.detailsButton}
               onPress={() => router.push("/plant-detail")}
-              variant="outline"
+            >
+              <BilingualText
+                english="View Full Details"
+                hindi="पूरी जानकारी देखें"
+                style={styles.detailsButtonText}
+              />
+              <Ionicons name="arrow-forward" size={20} color="#fff" />
+            </TouchableOpacity>
+
+            {/* Action Buttons Row */}
+            <View style={styles.resultActionsRow}>
+              <TouchableOpacity
+                style={styles.resultActionButton}
+                onPress={handleShare}
+              >
+                <Ionicons
+                  name="share-social"
+                  size={20}
+                  color={DesignTokens.colors.primary[600]}
+                />
+                <Text style={styles.resultActionText}>Share</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.resultActionButton}
+                onPress={handleViewCareGuide}
+              >
+                <MaterialCommunityIcons
+                  name="leaf-circle"
+                  size={20}
+                  color={DesignTokens.colors.primary[600]}
+                />
+                <Text style={styles.resultActionText}>Care Guide</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.resultActionButton}
+                onPress={() => generateCarePDF(result)}
+              >
+                <Ionicons
+                  name="document-text"
+                  size={20}
+                  color={DesignTokens.colors.primary[600]}
+                />
+                <Text style={styles.resultActionText}>Export</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Care Tips Preview */}
+        {result && careTips.length > 0 && (
+          <View style={styles.careTipsPreview}>
+            <View style={styles.careTipsHeader}>
+              <MaterialCommunityIcons
+                name="lightbulb-on"
+                size={20}
+                color={DesignTokens.colors.warning[600]}
+              />
+              <Text style={styles.careTipsTitle}>Quick Care Tips</Text>
+            </View>
+            {careTips.slice(0, 3).map((tip, index) => (
+              <View key={index} style={styles.careTipRow}>
+                <Text style={styles.careTipIcon}>{tip.icon}</Text>
+                <View style={styles.careTipContent}>
+                  <Text style={styles.careTipTitle}>{tip.title}</Text>
+                  <Text style={styles.careTipDescription}>
+                    {tip.description}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Scan History */}
+        {scanHistory.length > 0 && (
+          <View style={styles.historySection}>
+            <View style={styles.historySectionHeader}>
+              <BilingualText
+                english="Recent Scans"
+                hindi="हाल के स्कैन"
+                style={styles.historySectionTitle}
+              />
+              <TouchableOpacity>
+                <Text style={styles.viewAllText}>View All</Text>
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              horizontal
+              data={scanHistory.slice(0, 10)}
+              keyExtractor={(item) => item.id}
+              showsHorizontalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.historyItem}
+                  onPress={() => handleHistoryItemPress(item)}
+                >
+                  <Image
+                    source={{ uri: item.imageUri }}
+                    style={styles.historyImage}
+                  />
+                  <Text style={styles.historyItemName} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.historyItemConfidence}>
+                    {item.confidence}%
+                  </Text>
+                </TouchableOpacity>
+              )}
             />
-          </Card>
+          </View>
         )}
       </ScrollView>
+
+      {/* Action Buttons */}
+      <View style={styles.actionsContainer}>
+        <TouchableOpacity
+          style={[styles.actionButton, styles.secondaryButton]}
+          onPress={handleGallery}
+        >
+          <Ionicons
+            name="images"
+            size={24}
+            color={DesignTokens.colors.primary[600]}
+          />
+          <BilingualText
+            english="Gallery"
+            hindi="गैलरी"
+            style={styles.secondaryButtonText}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionButton, styles.primaryButton]}
+          onPress={
+            capturedImage ? () => handleIdentifyPlant() : handleOpenCamera
+          }
+          disabled={isAnalyzing}
+        >
+          {isAnalyzing ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <>
+              <Ionicons
+                name={capturedImage ? "scan" : "camera"}
+                size={24}
+                color="#fff"
+              />
+              <BilingualText
+                english={capturedImage ? "Identify" : "Camera"}
+                hindi={capturedImage ? "पहचानें" : "कैमरा"}
+                style={styles.primaryButtonText}
+              />
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Share Menu Modal */}
+      <Modal
+        visible={showShareMenu}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowShareMenu(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.shareMenuContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Share Plant Scan</Text>
+              <TouchableOpacity onPress={() => setShowShareMenu(false)}>
+                <Ionicons
+                  name="close"
+                  size={24}
+                  color={DesignTokens.colors.text.primary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.shareOptionsGrid}>
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={async () => {
+                  if (result) {
+                    await shareScanAsText(result);
+                    setShowShareMenu(false);
+                  }
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <Ionicons
+                    name="text"
+                    size={28}
+                    color={DesignTokens.colors.primary[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Share as Text</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={async () => {
+                  if (result) {
+                    await shareScanWithImage(result);
+                    setShowShareMenu(false);
+                  }
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <Ionicons
+                    name="image"
+                    size={28}
+                    color={DesignTokens.colors.success[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Share with Image</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={async () => {
+                  if (result) {
+                    await copyScanToClipboard(result);
+                    Alert.alert("Copied!", "Scan details copied to clipboard");
+                    setShowShareMenu(false);
+                  }
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <Ionicons
+                    name="copy"
+                    size={28}
+                    color={DesignTokens.colors.info[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Copy to Clipboard</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={async () => {
+                  if (result) {
+                    await generateCarePDF(result);
+                    setShowShareMenu(false);
+                  }
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <MaterialCommunityIcons
+                    name="file-pdf-box"
+                    size={28}
+                    color={DesignTokens.colors.error[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Generate PDF</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={async () => {
+                  if (result) {
+                    await shareQuickSummary(result);
+                    setShowShareMenu(false);
+                  }
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <Ionicons
+                    name="chatbubbles"
+                    size={28}
+                    color={DesignTokens.colors.warning[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Quick Summary</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => {
+                  handleExportHistory();
+                  setShowShareMenu(false);
+                }}
+              >
+                <View style={styles.shareIconContainer}>
+                  <Ionicons
+                    name="download"
+                    size={28}
+                    color={DesignTokens.colors.neutral[600]}
+                  />
+                </View>
+                <Text style={styles.shareOptionText}>Export History</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Care Guide Modal */}
+      <Modal
+        visible={showCareGuide}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCareGuide(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.careGuideContainer}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>
+                  {result?.name || "Plant"} Care Guide
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  {result?.scientificName}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowCareGuide(false)}>
+                <Ionicons
+                  name="close"
+                  size={24}
+                  color={DesignTokens.colors.text.primary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.careGuideScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              {result && (
+                <>
+                  {/* Watering Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <Ionicons
+                        name="water"
+                        size={24}
+                        color={DesignTokens.colors.info[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>Watering</Text>
+                    </View>
+                    {getPlantCareGuide(result.name, result.dosha).watering.map(
+                      (tip, idx) => (
+                        <View key={idx} style={styles.careTipItem}>
+                          <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                          <View style={styles.careTipItemContent}>
+                            <Text style={styles.careTipItemTitle}>
+                              {tip.title}
+                            </Text>
+                            <Text style={styles.careTipItemDescription}>
+                              {tip.description}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+
+                  {/* Sunlight Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <Ionicons
+                        name="sunny"
+                        size={24}
+                        color={DesignTokens.colors.warning[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>Sunlight</Text>
+                    </View>
+                    {getPlantCareGuide(result.name, result.dosha).sunlight.map(
+                      (tip, idx) => (
+                        <View key={idx} style={styles.careTipItem}>
+                          <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                          <View style={styles.careTipItemContent}>
+                            <Text style={styles.careTipItemTitle}>
+                              {tip.title}
+                            </Text>
+                            <Text style={styles.careTipItemDescription}>
+                              {tip.description}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+
+                  {/* Soil Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <MaterialCommunityIcons
+                        name="leaf"
+                        size={24}
+                        color={DesignTokens.colors.success[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>
+                        Soil & Nutrients
+                      </Text>
+                    </View>
+                    {getPlantCareGuide(result.name, result.dosha).soil.map(
+                      (tip, idx) => (
+                        <View key={idx} style={styles.careTipItem}>
+                          <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                          <View style={styles.careTipItemContent}>
+                            <Text style={styles.careTipItemTitle}>
+                              {tip.title}
+                            </Text>
+                            <Text style={styles.careTipItemDescription}>
+                              {tip.description}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+
+                  {/* Temperature Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <Ionicons
+                        name="thermometer"
+                        size={24}
+                        color={DesignTokens.colors.error[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>
+                        Temperature & Climate
+                      </Text>
+                    </View>
+                    {getPlantCareGuide(
+                      result.name,
+                      result.dosha
+                    ).temperature.map((tip, idx) => (
+                      <View key={idx} style={styles.careTipItem}>
+                        <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                        <View style={styles.careTipItemContent}>
+                          <Text style={styles.careTipItemTitle}>
+                            {tip.title}
+                          </Text>
+                          <Text style={styles.careTipItemDescription}>
+                            {tip.description}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+
+                  {/* Ayurvedic Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <MaterialCommunityIcons
+                        name="meditation"
+                        size={24}
+                        color={DesignTokens.colors.primary[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>
+                        Ayurvedic Benefits
+                      </Text>
+                    </View>
+                    {getPlantCareGuide(result.name, result.dosha).ayurvedic.map(
+                      (tip, idx) => (
+                        <View key={idx} style={styles.careTipItem}>
+                          <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                          <View style={styles.careTipItemContent}>
+                            <Text style={styles.careTipItemTitle}>
+                              {tip.title}
+                            </Text>
+                            <Text style={styles.careTipItemDescription}>
+                              {tip.description}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+
+                  {/* Seasonal Tips */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <MaterialCommunityIcons
+                        name="weather-partly-cloudy"
+                        size={24}
+                        color={DesignTokens.colors.info[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>Seasonal Care</Text>
+                    </View>
+                    {getPlantCareGuide(result.name, result.dosha).seasonal.map(
+                      (tip, idx) => (
+                        <View key={idx} style={styles.careTipItem}>
+                          <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                          <View style={styles.careTipItemContent}>
+                            <Text style={styles.careTipItemTitle}>
+                              {tip.title}
+                            </Text>
+                            <Text style={styles.careTipItemDescription}>
+                              {tip.description}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+
+                  {/* Daily Checklist */}
+                  <View style={styles.careSection}>
+                    <View style={styles.careSectionHeader}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={24}
+                        color={DesignTokens.colors.success[600]}
+                      />
+                      <Text style={styles.careSectionTitle}>
+                        Daily Checklist
+                      </Text>
+                    </View>
+                    {getDailyChecklist().map((tip, idx) => (
+                      <View key={idx} style={styles.careTipItem}>
+                        <Text style={styles.careTipItemIcon}>{tip.icon}</Text>
+                        <View style={styles.careTipItemContent}>
+                          <Text style={styles.careTipItemTitle}>
+                            {tip.title}
+                          </Text>
+                          <Text style={styles.careTipItemDescription}>
+                            {tip.description}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -474,489 +1117,629 @@ export default function CameraScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background.lotus,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
+    backgroundColor: DesignTokens.colors.background.default,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: Spacing.lg,
-    paddingHorizontal: Spacing.lg,
-  },
-  historyButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
     alignItems: "center",
-    justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  historyCard: {
-    marginBottom: Spacing.lg,
-    marginHorizontal: Spacing.lg,
-    padding: Spacing.md,
-  },
-  historyTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginBottom: Spacing.md,
-  },
-  historyItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: Spacing.sm,
+    paddingHorizontal: DesignTokens.spacing.xl,
+    paddingVertical: DesignTokens.spacing.lg,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
+    borderBottomColor: DesignTokens.colors.neutral[200],
+    backgroundColor: DesignTokens.colors.background.default,
   },
-  historyEmoji: {
-    fontSize: 32,
-    marginRight: Spacing.md,
-  },
-  historyInfo: {
+  headerLeft: {
     flex: 1,
   },
-  historyPlant: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: Colors.neutral[900],
+  headerTitle: {
+    fontSize: DesignTokens.typography.size["2xl"],
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.xs,
   },
-  historyDate: {
-    fontSize: 12,
-    color: Colors.neutral[500],
-    marginTop: 2,
+  statsRow: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.sm,
   },
-  confidenceBadge: {
-    backgroundColor: Colors.sacred.tulsi + "20",
-    paddingHorizontal: Spacing.sm,
+  statBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: DesignTokens.colors.primary[50],
+    paddingHorizontal: DesignTokens.spacing.sm,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: DesignTokens.radius.full,
   },
-  confidenceText: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: Colors.sacred.tulsi,
-  },
-  iconCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: Colors.white,
-    borderWidth: 3,
-    borderColor: Colors.sacred.saffron,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: Colors.sacred.saffron,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: Colors.sacred.saffron,
-    marginTop: Spacing.md,
-  },
-  titleEnglish: {
-    fontSize: 20,
+  statText: {
+    fontSize: DesignTokens.typography.size.xs,
     fontWeight: "600",
-    color: Colors.neutral[700],
-    marginTop: 4,
+    color: DesignTokens.colors.primary[700],
   },
-  subtitle: {
-    fontSize: 15,
-    color: Colors.neutral[600],
-    textAlign: "center",
-    marginTop: Spacing.md,
-    fontStyle: "italic",
-  },
-  subtitleEnglish: {
-    fontSize: 13,
-    color: Colors.neutral[500],
-    textAlign: "center",
-    marginTop: 4,
-    fontStyle: "italic",
-  },
-  scanArea: {
-    padding: 0,
-    overflow: "hidden",
-    marginBottom: Spacing.lg,
-    borderRadius: BorderRadius.lg,
-    backgroundColor: Colors.white,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  imageContainer: {
-    position: "relative",
-  },
-  image: {
-    width: "100%",
-    height: 300,
-    resizeMode: "cover",
-  },
-  removeButton: {
-    position: "absolute",
-    top: Spacing.md,
-    right: Spacing.md,
-    backgroundColor: Colors.white,
-    borderRadius: 20,
-    width: 40,
-    height: 40,
+  headerIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: DesignTokens.colors.primary[100],
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
   },
-  placeholder: {
-    height: 300,
-    justifyContent: "center",
+  scrollContent: {
+    flex: 1,
+  },
+  apiSettingsBanner: {
+    flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.background.sandalwood,
+    justifyContent: "space-between",
+    backgroundColor: DesignTokens.colors.primary[50],
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    padding: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.primary[200],
   },
-  placeholderText: {
-    marginTop: Spacing.md,
-    fontSize: FontSize.md,
-    color: Colors.neutral[500],
+  apiSettingsContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.sm,
+  },
+  apiSettingsText: {
+    flex: 1,
+  },
+  apiSettingsTitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[700],
+    marginBottom: 2,
+  },
+  apiSettingsSubtitle: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.primary[600],
+  },
+  tipBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.md,
+    backgroundColor: DesignTokens.colors.info[50],
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    padding: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.info[200],
+  },
+  tipIcon: {
+    fontSize: 24,
+  },
+  tipText: {
+    flex: 1,
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.info[700],
     fontWeight: "500",
   },
+  placeholderContainer: {
+    height: SCREEN_WIDTH - 80,
+    backgroundColor: DesignTokens.colors.neutral[100],
+    borderRadius: DesignTokens.radius.xl,
+    alignItems: "center",
+    justifyContent: "center",
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    borderWidth: 2,
+    borderColor: DesignTokens.colors.neutral[200],
+    borderStyle: "dashed",
+  },
+  placeholderIcon: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: DesignTokens.colors.neutral[200],
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: DesignTokens.spacing.lg,
+  },
+  placeholderText: {
+    fontSize: DesignTokens.typography.size.lg,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.secondary,
+    marginBottom: DesignTokens.spacing.xs,
+  },
   placeholderSubtext: {
-    marginTop: Spacing.xs,
-    fontSize: FontSize.sm,
-    color: Colors.neutral[400],
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  previewContainer: {
+    height: SCREEN_WIDTH - 80,
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    borderRadius: DesignTokens.radius.xl,
+    overflow: "hidden",
+  },
+  previewImage: {
+    width: "100%",
+    height: "100%",
+    resizeMode: "cover",
+  },
+  retakeButton: {
+    position: "absolute",
+    top: DesignTokens.spacing.md,
+    right: DesignTokens.spacing.md,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  analyzingContainer: {
+    alignItems: "center",
+    paddingVertical: DesignTokens.spacing.xl,
+  },
+  analyzingText: {
+    marginTop: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[600],
   },
   resultCard: {
-    marginHorizontal: Spacing.lg,
-    marginTop: Spacing.lg,
-    padding: Spacing.lg,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
+    backgroundColor: DesignTokens.colors.background.default,
+    borderRadius: DesignTokens.radius.xl,
+    padding: DesignTokens.spacing.lg,
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.neutral[200],
   },
   resultHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: Spacing.md,
+    marginBottom: DesignTokens.spacing.md,
+  },
+  resultInfo: {
+    flex: 1,
   },
   resultName: {
-    fontSize: 22,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
+    fontSize: DesignTokens.typography.size.xl,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
   },
   resultScientific: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
     fontStyle: "italic",
-    color: Colors.neutral[600],
     marginTop: 4,
   },
-  confidenceBadgeLarge: {
-    backgroundColor: Colors.sacred.tulsi + "20",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: 12,
-    alignItems: "center",
+  confidenceBadge: {
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.full,
   },
-  confidenceTextLarge: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.sacred.tulsi,
-  },
-  confidenceLabel: {
-    fontSize: 11,
-    color: Colors.sacred.tulsi,
-    marginTop: 2,
-  },
-  doshaTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.kapha[50],
-    alignSelf: "flex-start",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: 16,
-    marginBottom: Spacing.lg,
-    gap: 6,
-  },
-  doshaText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Colors.kapha[700],
-  },
-  benefitsTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginBottom: Spacing.sm,
-  },
-  benefitItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  benefitText: {
-    fontSize: 14,
-    color: Colors.neutral[700],
-    flex: 1,
-  },
-  resultActions: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginTop: Spacing.lg,
-    paddingTop: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.neutral[100],
-  },
-  actionButtonSmall: {
-    alignItems: "center",
-    gap: 4,
-  },
-  actionTextSmall: {
-    fontSize: 12,
-    color: Colors.sacred.saffron,
-    fontWeight: "600",
-  },
-  buttonContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: Spacing.lg,
-    gap: Spacing.md,
-  },
-  actionButton: {
-    flex: 1,
-    backgroundColor: Colors.sacred.saffron,
-    paddingVertical: Spacing.lg,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-    shadowColor: Colors.sacred.saffron,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  actionButtonText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
+  confidenceText: {
+    fontSize: DesignTokens.typography.size.lg,
     fontWeight: "700",
-  },
-  analyzeButton: {
-    marginBottom: Spacing.lg,
-  },
-  infoCard: {
-    padding: Spacing.xl,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  infoTitle: {
-    fontSize: 22,
-    fontWeight: "bold",
-    color: Colors.sacred.saffron,
-    marginBottom: Spacing.lg,
-  },
-  infoItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: Spacing.lg,
-    gap: Spacing.md,
-  },
-  infoText: {
-    flex: 1,
-    fontSize: FontSize.md,
-    color: Colors.neutral[700],
-    lineHeight: 22,
-  },
-  headerRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  scanCountBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.white,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.pill,
-    gap: 4,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  scanCountText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: Colors.neutral[700],
-  },
-  tipsCard: {
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.lg,
-    padding: Spacing.lg,
-    backgroundColor: Colors.sacred.turmeric + "10",
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.sacred.turmeric + "30",
-  },
-  tipsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
-  },
-  tipsTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-  },
-  tipsCarousel: {
-    minHeight: 60,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: Spacing.md,
-  },
-  tipText: {
-    fontSize: 15,
-    color: Colors.neutral[700],
-    textAlign: "center",
-    lineHeight: 22,
-  },
-  tipsDotsContainer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginTop: Spacing.md,
-  },
-  tipsDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.neutral[300],
-  },
-  tipsActiveDot: {
-    backgroundColor: Colors.sacred.turmeric,
-    width: 24,
-  },
-  resultTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: Colors.sacred.tulsi,
-  },
-  plantName: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginTop: Spacing.sm,
-  },
-  scientificName: {
-    fontSize: 14,
-    fontStyle: "italic",
-    color: Colors.neutral[600],
-    marginBottom: Spacing.md,
   },
   doshaContainer: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: Colors.sacred.saffron + "15",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.pill,
+    gap: DesignTokens.spacing.xs,
+    backgroundColor: DesignTokens.colors.primary[50],
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.full,
     alignSelf: "flex-start",
-    marginBottom: Spacing.lg,
+    marginBottom: DesignTokens.spacing.md,
   },
-  benefitsList: {
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
+  doshaText: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[700],
   },
-  alternativeSection: {
-    marginTop: Spacing.lg,
-    paddingTop: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.neutral[200],
+  benefitsContainer: {
+    marginBottom: DesignTokens.spacing.md,
   },
-  alternativeTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginBottom: Spacing.md,
+  benefitsTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.sm,
   },
-  alternativeMatch: {
-    marginBottom: Spacing.md,
+  benefitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.sm,
+    marginBottom: DesignTokens.spacing.xs,
   },
-  alternativeMatchHeader: {
+  benefitText: {
+    flex: 1,
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+  },
+  alternativesContainer: {
+    marginBottom: DesignTokens.spacing.md,
+    backgroundColor: DesignTokens.colors.neutral[50],
+    padding: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.lg,
+  },
+  alternativesTitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  alternativeRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: Spacing.xs,
+    paddingVertical: DesignTokens.spacing.xs,
   },
-  alternativeMatchName: {
-    fontSize: 14,
+  alternativeName: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+  },
+  alternativeConfidence: {
+    fontSize: DesignTokens.typography.size.sm,
     fontWeight: "600",
-    color: Colors.neutral[700],
+    color: DesignTokens.colors.text.tertiary,
   },
-  alternativeMatchConfidence: {
-    fontSize: 13,
-    fontWeight: "bold",
-    color: Colors.neutral[500],
-  },
-  alternativeBar: {
-    height: 6,
-    backgroundColor: Colors.neutral[200],
-    borderRadius: BorderRadius.pill,
-    overflow: "hidden",
-  },
-  alternativeBarFill: {
-    height: "100%",
-    backgroundColor: Colors.sacred.saffron + "60",
-  },
-  loadingCard: {
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.lg,
-    padding: Spacing.xl,
+  detailsButton: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.md,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    shadowColor: Colors.sacred.saffron,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
+    gap: DesignTokens.spacing.sm,
+    backgroundColor: DesignTokens.colors.primary[600],
+    paddingVertical: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.lg,
   },
-  loadingText: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.neutral[900],
-    marginTop: Spacing.sm,
+  detailsButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: "#fff",
   },
-  loadingSubtext: {
-    fontSize: 14,
-    color: Colors.neutral[600],
+  historySection: {
+    marginTop: DesignTokens.spacing.xl,
+    marginBottom: DesignTokens.spacing.xxl,
+  },
+  historySectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: DesignTokens.spacing.xl,
+    marginBottom: DesignTokens.spacing.md,
+  },
+  historySectionTitle: {
+    fontSize: DesignTokens.typography.size.lg,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+  },
+  viewAllText: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[600],
+  },
+  historyItem: {
+    width: 100,
+    marginLeft: DesignTokens.spacing.xl,
+  },
+  historyImage: {
+    width: 100,
+    height: 100,
+    borderRadius: DesignTokens.radius.lg,
+    marginBottom: DesignTokens.spacing.xs,
+    backgroundColor: DesignTokens.colors.neutral[200],
+  },
+  historyItemName: {
+    fontSize: DesignTokens.typography.size.xs,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
+  },
+  historyItemConfidence: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.tertiary,
+  },
+  actionsContainer: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.md,
+    padding: DesignTokens.spacing.xl,
+    backgroundColor: DesignTokens.colors.background.default,
+    borderTopWidth: 1,
+    borderTopColor: DesignTokens.colors.neutral[200],
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: DesignTokens.spacing.sm,
+    paddingVertical: DesignTokens.spacing.lg,
+    borderRadius: DesignTokens.radius.xl,
+  },
+  primaryButton: {
+    backgroundColor: DesignTokens.colors.primary[600],
+  },
+  primaryButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "700",
+    color: "#fff",
+  },
+  secondaryButton: {
+    backgroundColor: DesignTokens.colors.background.default,
+    borderWidth: 2,
+    borderColor: DesignTokens.colors.primary[600],
+  },
+  secondaryButtonText: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "700",
+    color: DesignTokens.colors.primary[600],
+  },
+  // Camera Styles
+  cameraContainer: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  camera: {
+    flex: 1,
+  },
+  cameraHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: DesignTokens.spacing.lg,
+    paddingTop: 60,
+    zIndex: 10,
+  },
+  cameraIconButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  guideOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 5,
+  },
+  guideBorder: {
+    width: SCREEN_WIDTH - 100,
+    height: SCREEN_WIDTH - 100,
+    borderWidth: 3,
+    borderColor: "#fff",
+    borderRadius: DesignTokens.radius.xl,
+  },
+  guideText: {
+    marginTop: DesignTokens.spacing.xl,
+    fontSize: DesignTokens.typography.size.base,
+    color: "#fff",
+    fontWeight: "600",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: DesignTokens.spacing.lg,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.full,
+  },
+  cameraFooter: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingBottom: 40,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  captureButtonContainer: {
+    alignItems: "center",
+  },
+  captureButton: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255,255,255,0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 4,
+    borderColor: "#fff",
+  },
+  captureInner: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#fff",
+  },
+  // Result Action Buttons
+  resultActionsRow: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.sm,
+    marginTop: DesignTokens.spacing.md,
+  },
+  resultActionButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: DesignTokens.spacing.xs,
+    paddingVertical: DesignTokens.spacing.sm,
+    backgroundColor: DesignTokens.colors.background.default,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.primary[600],
+    borderRadius: DesignTokens.radius.lg,
+  },
+  resultActionText: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.primary[600],
+  },
+  // Care Tips Preview
+  careTipsPreview: {
+    backgroundColor: DesignTokens.colors.warning[50],
+    borderRadius: DesignTokens.radius.xl,
+    padding: DesignTokens.spacing.lg,
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.warning[200],
+  },
+  careTipsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.sm,
+    marginBottom: DesignTokens.spacing.md,
+  },
+  careTipsTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "700",
+    color: DesignTokens.colors.warning[700],
+  },
+  careTipRow: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  careTipIcon: {
+    fontSize: 20,
+  },
+  careTipContent: {
+    flex: 1,
+  },
+  careTipTitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 2,
+  },
+  careTipDescription: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.text.secondary,
+    lineHeight: 16,
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "flex-end",
+  },
+  shareMenuContainer: {
+    backgroundColor: DesignTokens.colors.background.default,
+    borderTopLeftRadius: DesignTokens.radius.xl,
+    borderTopRightRadius: DesignTokens.radius.xl,
+    paddingBottom: 40,
+    maxHeight: "70%",
+  },
+  careGuideContainer: {
+    backgroundColor: DesignTokens.colors.background.default,
+    borderTopLeftRadius: DesignTokens.radius.xl,
+    borderTopRightRadius: DesignTokens.radius.xl,
+    paddingBottom: 40,
+    maxHeight: "90%",
+    height: "90%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: DesignTokens.spacing.xl,
+    paddingVertical: DesignTokens.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: DesignTokens.colors.neutral[200],
+  },
+  modalTitle: {
+    fontSize: DesignTokens.typography.size.xl,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+  },
+  modalSubtitle: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    fontStyle: "italic",
+    marginTop: 2,
+  },
+  shareOptionsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: DesignTokens.spacing.lg,
+    paddingTop: DesignTokens.spacing.xl,
+    gap: DesignTokens.spacing.md,
+  },
+  shareOption: {
+    width:
+      (SCREEN_WIDTH -
+        DesignTokens.spacing.lg * 2 -
+        DesignTokens.spacing.md * 2) /
+      3,
+    alignItems: "center",
+    paddingVertical: DesignTokens.spacing.lg,
+  },
+  shareIconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: DesignTokens.colors.neutral[100],
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  shareOptionText: {
+    fontSize: DesignTokens.typography.size.xs,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
     textAlign: "center",
+  },
+  careGuideScroll: {
+    flex: 1,
+    paddingHorizontal: DesignTokens.spacing.xl,
+  },
+  careSection: {
+    marginBottom: DesignTokens.spacing.xl,
+    paddingTop: DesignTokens.spacing.lg,
+  },
+  careSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: DesignTokens.spacing.sm,
+    marginBottom: DesignTokens.spacing.md,
+    paddingBottom: DesignTokens.spacing.sm,
+    borderBottomWidth: 2,
+    borderBottomColor: DesignTokens.colors.neutral[200],
+  },
+  careSectionTitle: {
+    fontSize: DesignTokens.typography.size.lg,
+    fontWeight: "700",
+    color: DesignTokens.colors.text.primary,
+  },
+  careTipItem: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.lg,
+    backgroundColor: DesignTokens.colors.neutral[50],
+    padding: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.lg,
+  },
+  careTipItemIcon: {
+    fontSize: 24,
+  },
+  careTipItemContent: {
+    flex: 1,
+  },
+  careTipItemTitle: {
+    fontSize: DesignTokens.typography.size.base,
+    fontWeight: "600",
+    color: DesignTokens.colors.text.primary,
+    marginBottom: 4,
+  },
+  careTipItemDescription: {
+    fontSize: DesignTokens.typography.size.sm,
+    color: DesignTokens.colors.text.secondary,
+    lineHeight: 20,
   },
 });
