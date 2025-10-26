@@ -283,7 +283,7 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## 👥 Authors
 
-- **Your Name** - Initial work
+- **Pratik Pisal** - Initial work
 
 ## 🙏 Acknowledgments
 
@@ -306,3 +306,4 @@ For support, email support@ayurspace.com or join our Slack channel.
 ---
 
 Made with ❤️ and ancient wisdom
+
