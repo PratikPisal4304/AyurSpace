@@ -1,16 +1,16 @@
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import Clipboard from "@react-native-community/clipboard";
+import * as Clipboard from "expo-clipboard";
 import { Alert } from "react-native";
 
 // Helper to get cache directory path
 const getCacheDir = () => {
-  return FileSystem.Paths?.cache?.uri || FileSystem.cacheDirectory || "";
+  return FileSystem.Paths?.cache?.uri || "";
 };
 
 // Helper to get document directory path
 const getDocumentDir = () => {
-  return FileSystem.Paths?.document?.uri || FileSystem.documentDirectory || "";
+  return FileSystem.Paths?.document?.uri || "";
 };
 
 export interface ScanResult {
@@ -80,10 +80,10 @@ export async function shareScanWithImage(scan: ScanResult): Promise<void> {
 /**
  * Copy scan details to clipboard
  */
-export function copyScanToClipboard(scan: ScanResult): void {
+export async function copyScanToClipboard(scan: ScanResult): Promise<void> {
   try {
     const text = formatScanAsText(scan);
-    Clipboard.setString(text);
+    await Clipboard.setStringAsync(text);
     Alert.alert("Copied!", "Scan details copied to clipboard");
   } catch (error) {
     console.error("Error copying to clipboard:", error);
@@ -98,9 +98,7 @@ export async function exportHistoryAsJSON(scans: ScanResult[]): Promise<void> {
   try {
     const json = JSON.stringify(scans, null, 2);
     const timestamp = new Date().toISOString().split("T")[0];
-    const fileUri = `${
-      getDocumentDir()
-    }ayurspace_history_${timestamp}.json`;
+    const fileUri = `${getDocumentDir()}ayurspace_history_${timestamp}.json`;
 
     await FileSystem.writeAsStringAsync(fileUri, json, {
       encoding: "utf8",
@@ -142,9 +140,7 @@ export async function exportHistoryAsCSV(scans: ScanResult[]): Promise<void> {
     });
 
     const timestamp = new Date().toISOString().split("T")[0];
-    const fileUri = `${
-      getDocumentDir()
-    }ayurspace_history_${timestamp}.csv`;
+    const fileUri = `${getDocumentDir()}ayurspace_history_${timestamp}.csv`;
 
     await FileSystem.writeAsStringAsync(fileUri, csv, {
       encoding: "utf8",
@@ -301,10 +297,10 @@ function generateCareReport(scan: ScanResult): string {
 /**
  * Share quick summary
  */
-export function shareQuickSummary(scan: ScanResult): void {
+export async function shareQuickSummary(scan: ScanResult): Promise<void> {
   const summary = `🌿 Just identified ${scan.name} (${scan.scientificName}) with ${scan.confidence}% confidence using AyurSpace! #Ayurveda #PlantIdentification`;
 
-  Clipboard.setString(summary);
+  await Clipboard.setStringAsync(summary);
   Alert.alert(
     "Copied!",
     "Quick summary copied to clipboard. Paste it wherever you want to share!"

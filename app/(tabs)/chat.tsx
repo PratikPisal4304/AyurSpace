@@ -9,18 +9,28 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
-  Clipboard,
   ScrollView,
   Animated,
   Dimensions,
   ActivityIndicator,
+  Share,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Colors, Spacing, FontSize } from "@/constants/Colors";
 import { REMEDIES_DATA } from "../../src/data/remediesData";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { aiChatService } from "../../src/services/aiChatService";
+import {
+  MessageActions,
+  SuggestedFollowUps,
+  ConfidenceIndicator,
+  VoiceInputButton,
+  ContextBadge,
+  ConversationStats,
+} from "../../src/components/chat/ChatComponents";
 
 const { width } = Dimensions.get("window");
 const MESSAGES_STORAGE_KEY = "@ayurspace_chat_messages";
@@ -31,12 +41,22 @@ interface Message {
   text: string;
   isUser: boolean;
   timestamp: Date;
-  type?: "text" | "suggestion" | "info" | "remedy" | "tip" | "plant" | "error";
-  category?: string;
+  type?:
+    | "text"
+    | "suggestion"
+    | "info"
+    | "remedy"
+    | "tip"
+    | "plant"
+    | "error"
+    | "dosha";
   liked?: boolean;
   remedyIds?: string[];
   plantIds?: string[];
   suggestedQuestions?: string[];
+  confidence?: number;
+  sources?: string[];
+  isStreaming?: boolean;
 }
 
 type ChatCategory = "All" | "Remedies" | "Dosha" | "Plants" | "General";
@@ -111,6 +131,8 @@ export default function ChatScreen() {
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<ChatCategory>("All");
   const [showHistory, setShowHistory] = useState(false);
+  const [isVoiceRecording, setIsVoiceRecording] = useState(false);
+  const [useStreamingResponse, setUseStreamingResponse] = useState(true);
   const flatListRef = useRef<FlatList>(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
@@ -118,6 +140,20 @@ export default function ChatScreen() {
   const dot1Anim = useRef(new Animated.Value(0)).current;
   const dot2Anim = useRef(new Animated.Value(0)).current;
   const dot3Anim = useRef(new Animated.Value(0)).current;
+
+  // Initialize AI service on mount
+  useEffect(() => {
+    initializeAIService();
+  }, []);
+
+  const initializeAIService = async () => {
+    try {
+      await aiChatService.initialize();
+      console.log("AI Chat Service initialized successfully");
+    } catch (error) {
+      console.error("Error initializing AI service:", error);
+    }
+  };
 
   // Load messages from storage on mount
   useEffect(() => {
@@ -178,14 +214,16 @@ export default function ChatScreen() {
         // First time user - show welcome message
         const welcomeMessage: Message = {
           id: "welcome-" + Date.now(),
-          text: "Namaste! 🙏 I'm your Ayurveda AI assistant. I can help you with medicinal plants, doshas, remedies, and holistic wellness. How can I assist you today?",
+          text: "Namaste! 🙏 I'm your enhanced Ayurveda AI assistant with advanced context awareness and production-grade features. I can help you with medicinal plants, doshas, remedies, and holistic wellness. How can I assist you today?",
           isUser: false,
           timestamp: new Date(),
           type: "info",
+          confidence: 1.0,
           suggestedQuestions: [
-            "Find remedies for common ailments",
-            "Learn about Ayurvedic herbs",
-            "Discover your dosha type",
+            "Find remedies for specific conditions",
+            "Learn about powerful Ayurvedic herbs",
+            "Discover your dosha constitution",
+            "Get personalized wellness guidance",
           ],
         };
         setMessages([welcomeMessage]);
@@ -225,20 +263,22 @@ export default function ChatScreen() {
           onPress: async () => {
             const welcomeMessage: Message = {
               id: `welcome-${Date.now()}`,
-              text: "Namaste! 🙏 I'm your Ayurveda AI assistant. I can help you with medicinal plants, doshas, remedies, and holistic wellness. How can I assist you today?",
+              text: "Namaste! 🙏 I'm your enhanced Ayurveda AI assistant with advanced context awareness and production-grade features. I can help you with medicinal plants, doshas, remedies, and holistic wellness. How can I assist you today?",
               isUser: false,
               timestamp: new Date(),
               type: "info",
               suggestedQuestions: [
-                "Find remedies for common ailments",
-                "Learn about Ayurvedic herbs",
-                "Discover your dosha type",
+                "Find remedies for specific conditions",
+                "Learn about powerful Ayurvedic herbs",
+                "Discover your dosha constitution",
+                "Get personalized wellness guidance",
               ],
             };
             setMessages([welcomeMessage]);
             setShowSuggestions(true);
             try {
               await AsyncStorage.removeItem(MESSAGES_STORAGE_KEY);
+              await aiChatService.clearContext();
             } catch (error) {
               console.error("Error clearing messages:", error);
             }
@@ -248,184 +288,18 @@ export default function ChatScreen() {
     );
   }, []);
 
-  // Smart AI response based on query
-  const getSmartResponse = (query: string): Message => {
-    const lowerQuery = query.toLowerCase();
-
-    try {
-      // Check for remedy-related queries
-      if (
-        lowerQuery.includes("remedy") ||
-        lowerQuery.includes("cure") ||
-        lowerQuery.includes("treatment") ||
-        lowerQuery.includes("immunity") ||
-        lowerQuery.includes("digestive") ||
-        lowerQuery.includes("stress") ||
-        lowerQuery.includes("pain") ||
-        lowerQuery.includes("skin") ||
-        lowerQuery.includes("hair")
-      ) {
-        const relevantRemedies = REMEDIES_DATA.filter((remedy) => {
-          const remedyText = `${remedy.title} ${remedy.description} ${
-            remedy.category
-          } ${remedy.benefits.join(" ")}`.toLowerCase();
-          return (
-            (lowerQuery.includes("immunity") &&
-              remedyText.includes("immunity")) ||
-            (lowerQuery.includes("digestive") &&
-              remedyText.includes("digest")) ||
-            (lowerQuery.includes("stress") && remedyText.includes("stress")) ||
-            (lowerQuery.includes("pain") && remedyText.includes("pain")) ||
-            (lowerQuery.includes("skin") && remedyText.includes("skin")) ||
-            (lowerQuery.includes("hair") && remedyText.includes("hair")) ||
-            remedyText.includes(lowerQuery.split(" ")[0])
-          );
-        }).slice(0, 3);
-
-        if (relevantRemedies.length > 0) {
-          const remedyList = relevantRemedies
-            .map((r, i) => `${i + 1}. ${r.title}`)
-            .join("\n");
-          return {
-            id: Date.now().toString(),
-            text: `I found ${relevantRemedies.length} relevant Ayurvedic remedies for you:\n\n${remedyList}\n\nTap on any remedy below to view full details!`,
-            isUser: false,
-            timestamp: new Date(),
-            type: "remedy",
-            remedyIds: relevantRemedies.map((r) => r.id),
-            suggestedQuestions: [
-              "How to prepare these remedies?",
-              "What ingredients do I need?",
-              "Are there any side effects?",
-            ],
-          };
-        }
-      }
-
-      // Dosha-related queries
-      if (
-        lowerQuery.includes("dosha") ||
-        lowerQuery.includes("vata") ||
-        lowerQuery.includes("pitta") ||
-        lowerQuery.includes("kapha")
-      ) {
-        return {
-          id: Date.now().toString(),
-          text: "In Ayurveda, doshas are the three fundamental energies:\n\n🌬️ **Vata** (Air & Space): Governs movement, creativity, and flexibility\n🔥 **Pitta** (Fire & Water): Controls digestion, metabolism, and transformation\n💧 **Kapha** (Water & Earth): Manages structure, stability, and lubrication\n\nEveryone has a unique combination of these doshas. Would you like to take a quick quiz to discover your dominant dosha?",
-          isUser: false,
-          timestamp: new Date(),
-          type: "tip",
-          suggestedQuestions: [
-            "Take dosha quiz",
-            "Vata balancing tips",
-            "Best foods for my dosha",
-          ],
-        };
-      }
-
-      // Plant/herb queries
-      if (
-        lowerQuery.includes("tulsi") ||
-        lowerQuery.includes("ashwagandha") ||
-        lowerQuery.includes("turmeric") ||
-        lowerQuery.includes("herb") ||
-        lowerQuery.includes("plant")
-      ) {
-        return {
-          id: Date.now().toString(),
-          text: "Ayurvedic herbs are powerful natural medicines! Some commonly used herbs include:\n\n🌿 **Tulsi** (Holy Basil): Immunity booster, stress relief\n🌿 **Ashwagandha**: Adaptogen, reduces anxiety\n🌿 **Turmeric**: Anti-inflammatory, antioxidant\n🌿 **Neem**: Blood purifier, skin health\n🌿 **Triphala**: Digestive health, detoxification\n\nWould you like to explore our plant encyclopedia for more details?",
-          isUser: false,
-          timestamp: new Date(),
-          type: "plant",
-          suggestedQuestions: [
-            "Benefits of Ashwagandha",
-            "How to use Tulsi",
-            "Turmeric recipes",
-          ],
-        };
-      }
-
-      // General Ayurveda info
-      if (
-        lowerQuery.includes("ayurveda") ||
-        lowerQuery.includes("what is") ||
-        lowerQuery.includes("about")
-      ) {
-        return {
-          id: Date.now().toString(),
-          text: "Ayurveda is a 5,000-year-old holistic healing system from India 🇮🇳\n\nKey Principles:\n✨ Balance between mind, body, and spirit\n✨ Prevention is better than cure\n✨ Individualized treatment based on constitution\n✨ Natural remedies using herbs, diet, and lifestyle\n\nAyurveda views health as a perfect balance of the three doshas (Vata, Pitta, Kapha) and emphasizes harmony with nature.",
-          isUser: false,
-          timestamp: new Date(),
-          type: "tip",
-          suggestedQuestions: [
-            "History of Ayurveda",
-            "Ayurvedic daily routine",
-            "Key Ayurvedic concepts",
-          ],
-        };
-      }
-
-      // Wellness/lifestyle queries
-      if (
-        lowerQuery.includes("wellness") ||
-        lowerQuery.includes("routine") ||
-        lowerQuery.includes("lifestyle") ||
-        lowerQuery.includes("morning")
-      ) {
-        return {
-          id: Date.now().toString(),
-          text: "An Ayurvedic morning routine (Dinacharya) for optimal wellness:\n\n🌅 Wake up before sunrise (Brahma Muhurta)\n💧 Drink warm water to flush toxins\n👅 Tongue scraping for oral hygiene\n🧘 Oil pulling with sesame or coconut oil\n🚿 Self-massage (Abhyanga) with warm oil\n🧘‍♀️ Yoga or light exercise\n🧘‍♂️ Meditation for mental clarity\n\nConsistency is key to experiencing the benefits!",
-          isUser: false,
-          timestamp: new Date(),
-          type: "tip",
-          suggestedQuestions: [
-            "Evening wellness routine",
-            "Ayurvedic diet tips",
-            "Stress management practices",
-          ],
-        };
-      }
-
-      // Default response
-      return {
-        id: Date.now().toString(),
-        text: "I'm here to help with Ayurvedic wisdom! I can assist you with:\n\n🌿 Natural remedies for common ailments\n🔬 Information about Ayurvedic herbs\n⚖️ Understanding your dosha type\n🧘 Wellness and lifestyle guidance\n💊 Safe usage of herbal treatments\n\nWhat would you like to know more about?",
-        isUser: false,
-        timestamp: new Date(),
-        suggestedQuestions: [
-          "Show me remedies",
-          "Teach me about doshas",
-          "Daily wellness tips",
-        ],
-      };
-    } catch (error) {
-      console.error("Error generating response:", error);
-      // Return error message
-      return {
-        id: Date.now().toString(),
-        text: "I apologize, but I encountered an error processing your request. Please try again or rephrase your question.",
-        isUser: false,
-        timestamp: new Date(),
-        type: "error",
-        suggestedQuestions: [
-          "What is Ayurveda?",
-          "Show me remedies",
-          "Find herbs",
-        ],
-      };
-    }
-  };
+  // Old getSmartResponse function removed - now using aiChatService
 
   const handleSend = useCallback(
-    (text?: string) => {
+    async (text?: string) => {
       const messageText = text || inputText.trim();
       if (!messageText) return;
 
       // Validate message length
-      if (messageText.length > 500) {
+      if (messageText.length > 1000) {
         Alert.alert(
           "Message Too Long",
-          "Please keep your message under 500 characters."
+          "Please keep your message under 1000 characters."
         );
         return;
       }
@@ -444,25 +318,46 @@ export default function ChatScreen() {
         setIsTyping(true);
         setShowSuggestions(false);
 
-        // Smart AI response with typing delay
-        setTimeout(() => {
+        // Get AI-powered response
+        setTimeout(async () => {
           try {
-            const aiResponse = getSmartResponse(messageText);
-            setMessages((prev) => [...prev, aiResponse]);
+            const aiResponse = await aiChatService.generateResponse(
+              messageText
+            );
+
+            const responseMessage: Message = {
+              id: `ai-${Date.now()}`,
+              text: aiResponse.text,
+              isUser: false,
+              timestamp: new Date(),
+              type: aiResponse.type,
+              suggestedQuestions: aiResponse.suggestedFollowUps,
+              remedyIds: aiResponse.context?.remedyIds,
+              plantIds: aiResponse.context?.plantIds,
+              confidence: aiResponse.confidence,
+              sources: aiResponse.sources,
+            };
+
+            setMessages((prev) => [...prev, responseMessage]);
           } catch (error) {
             console.error("Error getting AI response:", error);
             const errorMessage: Message = {
               id: `error-${Date.now()}`,
-              text: "Sorry, I encountered an error. Please try again.",
+              text: "I apologize, but I encountered an error. Please try rephrasing your question.",
               isUser: false,
               timestamp: new Date(),
               type: "error",
+              suggestedQuestions: [
+                "What is Ayurveda?",
+                "Show me remedies",
+                "Learn about herbs",
+              ],
             };
             setMessages((prev) => [...prev, errorMessage]);
           } finally {
             setIsTyping(false);
           }
-        }, 1000 + Math.random() * 1000); // Random delay for natural feel
+        }, 800 + Math.random() * 700); // Natural typing delay
       } catch (error) {
         console.error("Error sending message:", error);
         Alert.alert("Error", "Failed to send message. Please try again.");
@@ -481,9 +376,9 @@ export default function ChatScreen() {
     [handleSend]
   );
 
-  const handleCopyMessage = useCallback((text: string) => {
+  const handleCopyMessage = useCallback(async (text: string) => {
     try {
-      Clipboard.setString(text);
+      await Clipboard.setStringAsync(text);
       Alert.alert("Success", "Message copied to clipboard ✓", [{ text: "OK" }]);
     } catch (error) {
       console.error("Error copying message:", error);
@@ -504,11 +399,66 @@ export default function ChatScreen() {
   }, []);
 
   const handleVoiceInput = useCallback(() => {
-    Alert.alert(
-      "Voice Input",
-      "Voice input feature coming soon! This will allow you to speak your questions instead of typing.",
-      [{ text: "OK" }]
-    );
+    if (isVoiceRecording) {
+      // Stop recording
+      setIsVoiceRecording(false);
+      Alert.alert(
+        "Voice Recording",
+        "Voice input feature coming soon! This will allow you to speak your questions instead of typing.",
+        [{ text: "OK" }]
+      );
+    } else {
+      // Start recording
+      setIsVoiceRecording(true);
+      // In future: implement actual voice recording
+      setTimeout(() => {
+        setIsVoiceRecording(false);
+      }, 3000);
+    }
+  }, [isVoiceRecording]);
+
+  const handleShareMessage = useCallback(async (text: string) => {
+    try {
+      await Share.share({
+        message: `Ayurveda Wisdom:\n\n${text}\n\nShared from AyurSpace App 🌿`,
+      });
+    } catch (error) {
+      console.error("Error sharing message:", error);
+    }
+  }, []);
+
+  const handleRetryMessage = useCallback(
+    async (messageId: string) => {
+      const messageIndex = messages.findIndex((m) => m.id === messageId);
+      if (messageIndex === -1 || messageIndex === 0) return;
+
+      const previousUserMessage = messages
+        .slice(0, messageIndex)
+        .reverse()
+        .find((m) => m.isUser);
+
+      if (previousUserMessage) {
+        // Remove failed message
+        setMessages((prev) => prev.filter((m) => m.id !== messageId));
+        // Retry
+        await handleSend(previousUserMessage.text);
+      }
+    },
+    [messages, handleSend]
+  );
+
+  const handleExportConversation = useCallback(async () => {
+    try {
+      const exportText = aiChatService.exportConversation();
+      const summary = aiChatService.getConversationSummary();
+
+      await Share.share({
+        message: `AyurSpace Conversation Export\n\nSummary: ${summary}\n\n${exportText}\n\n🌿 Exported from AyurSpace`,
+      });
+    } catch (error) {
+      console.error("Error exporting conversation:", error);
+      Alert.alert("Error", "Failed to export conversation");
+    }
   }, []);
 
   const conversationHistory = [
@@ -545,22 +495,10 @@ export default function ChatScreen() {
             <Text style={styles.infoText}>{item.text}</Text>
           </View>
           {item.suggestedQuestions && item.suggestedQuestions.length > 0 && (
-            <View style={styles.suggestedQuestionsContainer}>
-              {item.suggestedQuestions.map((question, index) => (
-                <TouchableOpacity
-                  key={index}
-                  style={styles.suggestedQuestionChip}
-                  onPress={() => handleSend(question)}
-                >
-                  <Text style={styles.suggestedQuestionText}>{question}</Text>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={14}
-                    color={Colors.sacred.saffron}
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
+            <SuggestedFollowUps
+              suggestions={item.suggestedQuestions}
+              onPress={(suggestion) => handleSend(suggestion)}
+            />
           )}
         </View>
       );
@@ -605,7 +543,6 @@ export default function ChatScreen() {
               })}
             </Text>
           </View>
-
           {/* Remedy Cards */}
           {item.remedyIds && item.remedyIds.length > 0 && (
             <View style={styles.remedyCardsContainer}>
@@ -663,55 +600,47 @@ export default function ChatScreen() {
               })}
             </View>
           )}
-
-          {/* Suggested Questions */}
+          {/* Suggested Follow-ups */}
           {!item.isUser &&
             item.suggestedQuestions &&
             item.suggestedQuestions.length > 0 && (
-              <View style={styles.suggestedQuestionsContainer}>
-                {item.suggestedQuestions.map((question, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={styles.suggestedQuestionChip}
-                    onPress={() => handleSend(question)}
-                  >
-                    <Text style={styles.suggestedQuestionText}>{question}</Text>
-                    <Ionicons
-                      name="arrow-forward"
-                      size={14}
-                      color={Colors.sacred.saffron}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SuggestedFollowUps
+                suggestions={item.suggestedQuestions}
+                onPress={(suggestion) => handleSend(suggestion)}
+              />
             )}
-
+          {/* Context Badge */}
+          {!item.isUser &&
+            item.type &&
+            ["remedy", "plant", "tip", "error"].includes(item.type) && (
+              <ContextBadge
+                type={
+                  item.type as "remedy" | "plant" | "dosha" | "tip" | "error"
+                }
+                count={item.remedyIds?.length || item.plantIds?.length}
+              />
+            )}
+          {/* Confidence Indicator */}
+          {!item.isUser &&
+            item.confidence !== undefined &&
+            item.confidence > 0 && (
+              <ConfidenceIndicator
+                confidence={item.confidence}
+                sources={item.sources}
+              />
+            )}
           {/* Message Actions */}
           {!item.isUser && (
-            <View style={styles.messageActions}>
-              <TouchableOpacity
-                style={styles.messageActionBtn}
-                onPress={() => handleLikeMessage(item.id)}
-              >
-                <Ionicons
-                  name={item.liked ? "heart" : "heart-outline"}
-                  size={16}
-                  color={
-                    item.liked ? Colors.sacred.kumkum : Colors.neutral[500]
-                  }
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.messageActionBtn}
-                onPress={() => handleCopyMessage(item.text)}
-              >
-                <Ionicons
-                  name="copy-outline"
-                  size={16}
-                  color={Colors.neutral[500]}
-                />
-              </TouchableOpacity>
-            </View>
+            <MessageActions
+              messageId={item.id}
+              messageText={item.text}
+              isLiked={item.liked}
+              onLike={handleLikeMessage}
+              onCopy={handleCopyMessage}
+              onShare={handleShareMessage}
+              onRetry={item.type === "error" ? handleRetryMessage : undefined}
+              showRetry={item.type === "error"}
+            />
           )}
         </View>
       </View>
@@ -750,9 +679,21 @@ export default function ChatScreen() {
               </View>
             </View>
             <View style={styles.headerRight}>
+              {messages.length > 2 && (
+                <TouchableOpacity
+                  style={styles.headerActionBtn}
+                  onPress={handleExportConversation}
+                >
+                  <Ionicons
+                    name="download-outline"
+                    size={22}
+                    color={Colors.sacred.tulsi}
+                  />
+                </TouchableOpacity>
+              )}
               {messages.length > 1 && (
                 <TouchableOpacity
-                  style={styles.clearBtn}
+                  style={styles.headerActionBtn}
                   onPress={clearConversation}
                 >
                   <Ionicons
@@ -763,7 +704,7 @@ export default function ChatScreen() {
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={styles.historyBtn}
+                style={styles.headerActionBtn}
                 onPress={() => setShowHistory(!showHistory)}
               >
                 <Ionicons
@@ -918,16 +859,11 @@ export default function ChatScreen() {
             )}
 
             <View style={styles.inputContainer}>
-              <TouchableOpacity
-                style={styles.voiceButton}
+              <VoiceInputButton
+                isRecording={isVoiceRecording}
                 onPress={handleVoiceInput}
-              >
-                <MaterialCommunityIcons
-                  name="microphone"
-                  size={24}
-                  color={Colors.sacred.saffron}
-                />
-              </TouchableOpacity>
+                disabled={isTyping}
+              />
               <TextInput
                 style={styles.input}
                 placeholder="Ask about Ayurveda..."
@@ -935,7 +871,8 @@ export default function ChatScreen() {
                 value={inputText}
                 onChangeText={setInputText}
                 multiline
-                maxLength={500}
+                maxLength={1000}
+                editable={!isTyping}
               />
               <TouchableOpacity
                 style={[
@@ -1004,20 +941,7 @@ const styles = StyleSheet.create({
     color: Colors.neutral[500],
     marginTop: 2,
   },
-  clearBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  historyBtn: {
+  headerActionBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -1280,51 +1204,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.neutral[400],
   },
-  messageActions: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    marginTop: Spacing.xs,
-    marginLeft: Spacing.sm,
-  },
-  messageActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.neutral[100],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  voiceButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.sacred.saffron + "30",
-  },
-  suggestedQuestionsContainer: {
-    marginTop: Spacing.md,
-    gap: Spacing.sm,
-  },
-  suggestedQuestionChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.white,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.sacred.saffron + "40",
-    gap: Spacing.xs,
-    alignSelf: "flex-start",
-  },
-  suggestedQuestionText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Colors.sacred.saffron,
-  },
+  // Message action styles moved to ChatComponents.tsx
+  // Suggested questions styles moved to ChatComponents.tsx
   remedyCardsContainer: {
     marginTop: Spacing.md,
     gap: Spacing.md,

@@ -24,7 +24,11 @@ import { useRouter } from "expo-router";
 import { usePlantsStore } from "@/store/usePlantsStore";
 import { useLanguageStore } from "@/store/useLanguageStore";
 import { BilingualText } from "@/components/common/BilingualText";
-import { identifyPlant } from "@/services/plantIdentification";
+import {
+  identifyPlant,
+  initializeMLModel,
+  getModelStatistics,
+} from "@/services/plantIdentification";
 import {
   shareScanAsText,
   shareScanWithImage,
@@ -106,14 +110,48 @@ export default function CameraScreen() {
   const [showCareGuide, setShowCareGuide] = useState(false);
   const [careTips, setCareTips] = useState<CareTip[]>([]);
   const [useAPI, setUseAPI] = useState(false); // Toggle for API vs local identification
+  const [mlModelReady, setMlModelReady] = useState(false);
+  const [mlModelStats, setMlModelStats] = useState<{
+    totalSamples: number;
+    averageAccuracy: number;
+  } | null>(null);
 
   const { searchPlants } = usePlantsStore();
   const { currentLanguage } = useLanguageStore();
+
+  // Initialize ML Model on app start
+  useEffect(() => {
+    initializeMLModelAsync();
+  }, []);
 
   // Load scan history
   useEffect(() => {
     loadScanHistory();
   }, []);
+
+  const initializeMLModelAsync = async () => {
+    try {
+      const plants = searchPlants("");
+      console.log("🤖 Initializing ML Model...");
+      const sampleCount = await initializeMLModel(plants);
+      const stats = await getModelStatistics();
+
+      setMlModelReady(true);
+      setMlModelStats({
+        totalSamples: stats.totalSamples,
+        averageAccuracy: stats.averageAccuracy,
+      });
+
+      console.log(
+        `✅ ML Model Ready: ${sampleCount} samples, ${(
+          stats.averageAccuracy * 100
+        ).toFixed(1)}% accuracy`
+      );
+    } catch (error) {
+      console.error("Failed to initialize ML model:", error);
+      setMlModelReady(false);
+    }
+  };
 
   // Rotate tips every 5 seconds
   useEffect(() => {
@@ -392,11 +430,29 @@ export default function CameraScreen() {
         style={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* ML Model Status Banner */}
+        {mlModelReady && mlModelStats && (
+          <View style={styles.mlModelBanner}>
+            <View style={styles.mlModelBadge}>
+              <MaterialCommunityIcons
+                name="brain"
+                size={16}
+                color={DesignTokens.colors.success[600]}
+              />
+              <Text style={styles.mlModelBadgeText}>ML Ready</Text>
+            </View>
+            <Text style={styles.mlModelStats}>
+              {mlModelStats.totalSamples} plants •{" "}
+              {(mlModelStats.averageAccuracy * 100).toFixed(0)}% accuracy
+            </Text>
+          </View>
+        )}
+
         {/* API Settings Banner */}
         <View style={styles.apiSettingsBanner}>
           <View style={styles.apiSettingsContent}>
             <MaterialCommunityIcons
-              name="cloud-sync"
+              name={useAPI ? "cloud-sync" : "brain"}
               size={20}
               color={DesignTokens.colors.primary[600]}
             />
@@ -406,7 +462,9 @@ export default function CameraScreen() {
               </Text>
               <Text style={styles.apiSettingsSubtitle}>
                 {useAPI
-                  ? "Using Google Vision & Plant.id APIs"
+                  ? "Using Cloud APIs + Local ML"
+                  : mlModelReady
+                  ? "Using trained ML model"
                   : "Using enhanced local recognition"}
               </Text>
             </View>
@@ -1167,13 +1225,43 @@ const styles = StyleSheet.create({
   scrollContent: {
     flex: 1,
   },
+  mlModelBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: DesignTokens.colors.success[50],
+    marginHorizontal: DesignTokens.spacing.xl,
+    marginTop: DesignTokens.spacing.lg,
+    paddingVertical: DesignTokens.spacing.xs,
+    paddingHorizontal: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.base,
+    borderWidth: 1,
+    borderColor: DesignTokens.colors.success[200],
+  },
+  mlModelBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  mlModelBadgeText: {
+    fontSize: DesignTokens.typography.size.xs,
+    fontWeight: "700",
+    color: DesignTokens.colors.success[700],
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  mlModelStats: {
+    fontSize: DesignTokens.typography.size.xs,
+    color: DesignTokens.colors.success[600],
+    fontWeight: "600",
+  },
   apiSettingsBanner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: DesignTokens.colors.primary[50],
     marginHorizontal: DesignTokens.spacing.xl,
-    marginTop: DesignTokens.spacing.lg,
+    marginTop: DesignTokens.spacing.sm,
     padding: DesignTokens.spacing.md,
     borderRadius: DesignTokens.radius.lg,
     borderWidth: 1,

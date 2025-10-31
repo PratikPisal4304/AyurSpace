@@ -1,5 +1,4 @@
-// @ts-nocheck
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -13,6 +12,8 @@ import {
   TextInput,
   Pressable,
   Animated,
+  Platform,
+  KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -150,17 +151,27 @@ export default function ProfileScreen() {
   const [noteText, setNoteText] = useState("");
 
   const [healthGoals, setHealthGoals] = useState([
-    { id: 1, title: "Better Sleep", icon: "moon", selected: true },
-    { id: 2, title: "Reduce Stress", icon: "heart", selected: true },
-    { id: 3, title: "Improve Digestion", icon: "nutrition", selected: false },
+    { id: 1, title: "Better Sleep", icon: "moon-outline", selected: true },
+    { id: 2, title: "Reduce Stress", icon: "heart-outline", selected: true },
+    {
+      id: 3,
+      title: "Improve Digestion",
+      icon: "restaurant-outline",
+      selected: false,
+    },
     {
       id: 4,
       title: "Boost Immunity",
-      icon: "shield-checkmark",
+      icon: "shield-checkmark-outline",
       selected: false,
     },
-    { id: 5, title: "Weight Management", icon: "fitness", selected: false },
-    { id: 6, title: "Mental Clarity", icon: "bulb", selected: true },
+    {
+      id: 5,
+      title: "Weight Management",
+      icon: "fitness-outline",
+      selected: false,
+    },
+    { id: 6, title: "Mental Clarity", icon: "bulb-outline", selected: true },
   ]);
 
   const [searchHistory, setSearchHistory] = useState([
@@ -197,7 +208,7 @@ export default function ProfileScreen() {
         },
         {
           id: "health",
-          label: t("profile.healthGoals"),
+          label: t("profile.healthGoalsSection"),
           icon: "fitness-outline",
           onPress: () => setHealthGoalsModal(true),
         },
@@ -232,7 +243,7 @@ export default function ProfileScreen() {
         },
         {
           id: "units",
-          label: t("profile.units"),
+          label: t("profile.unitsLabel"),
           icon: "speedometer-outline",
           badge: selectedUnit,
           onPress: () => setUnitsModal(true),
@@ -292,20 +303,21 @@ export default function ProfileScreen() {
     },
   ];
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     Alert.alert("Logout", "Are you sure you want to logout?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Logout",
         style: "destructive",
         onPress: () => {
+          setUser(null);
           Alert.alert("Logged Out", "You have been logged out successfully");
         },
       },
     ]);
-  };
+  }, [setUser]);
 
-  const handleSaveFeedback = () => {
+  const handleSaveFeedback = useCallback(() => {
     if (feedbackText.trim()) {
       Alert.alert(
         "Thank You!",
@@ -319,9 +331,9 @@ export default function ProfileScreen() {
         "Please enter your feedback before submitting."
       );
     }
-  };
+  }, [feedbackText]);
 
-  const handleSaveNote = () => {
+  const handleSaveNote = useCallback(() => {
     if (noteText.trim()) {
       Alert.alert("Note Saved", "Your note has been saved successfully.");
       setNoteText("");
@@ -329,33 +341,38 @@ export default function ProfileScreen() {
     } else {
       Alert.alert("Empty Note", "Please enter some text before saving.");
     }
-  };
+  }, [noteText]);
 
-  const toggleHealthGoal = (goalId) => {
-    setHealthGoals(
-      healthGoals.map((goal) =>
+  const toggleHealthGoal = useCallback((goalId: number) => {
+    setHealthGoals((prevGoals) =>
+      prevGoals.map((goal) =>
         goal.id === goalId ? { ...goal, selected: !goal.selected } : goal
       )
     );
-  };
+  }, []);
 
-  const deleteSavedItem = (itemId) => {
-    const item = savedItems.find((i) => i.id === itemId);
-    if (item) {
-      if (item.type === "remedy") {
-        toggleBookmark(itemId);
-      } else {
-        toggleFavorite(itemId);
+  const deleteSavedItem = useCallback(
+    (itemId: string) => {
+      const item = savedItems.find((i) => i.id === itemId);
+      if (item) {
+        if (item.type === "remedy") {
+          toggleBookmark(itemId);
+        } else {
+          toggleFavorite(itemId);
+        }
+        Alert.alert("Removed", "Item removed from saved items");
       }
-      Alert.alert("Removed", "Item removed from saved items");
-    }
-  };
+    },
+    [savedItems, toggleBookmark, toggleFavorite]
+  );
 
-  const deleteHistoryItem = (itemId) => {
-    setSearchHistory(searchHistory.filter((item) => item.id !== itemId));
-  };
+  const deleteHistoryItem = useCallback((itemId: number) => {
+    setSearchHistory((prevHistory) =>
+      prevHistory.filter((item) => item.id !== itemId)
+    );
+  }, []);
 
-  const clearAllHistory = () => {
+  const clearAllHistory = useCallback(() => {
     Alert.alert(
       "Clear History",
       "Are you sure you want to clear all search history?",
@@ -371,38 +388,56 @@ export default function ProfileScreen() {
         },
       ]
     );
-  };
+  }, []);
 
-  // Render modal helper
-  const renderModal = (visible, onClose, title, children) => (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={true}
-      onRequestClose={onClose}
-    >
-      <View style={styles.modalOverlay}>
-        <Pressable style={styles.modalBackdrop} onPress={onClose} />
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{title}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.modalCloseButton}>
-              <Ionicons
-                name="close"
-                size={24}
-                color={DesignTokens.colors.text.primary}
-              />
-            </TouchableOpacity>
+  // Render modal helper with keyboard support
+  const renderModal = useCallback(
+    (
+      visible: boolean,
+      onClose: () => void,
+      title: string,
+      children: React.ReactNode
+    ) => (
+      <Modal
+        visible={visible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={onClose}
+        statusBarTranslucent
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+        >
+          <View style={styles.modalOverlay}>
+            <Pressable style={styles.modalBackdrop} onPress={onClose} />
+            <View style={styles.modalContainer}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>{title}</Text>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={styles.modalCloseButton}
+                >
+                  <Ionicons
+                    name="close"
+                    size={24}
+                    color={DesignTokens.colors.text.primary}
+                  />
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                style={styles.modalContent}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {children}
+              </ScrollView>
+            </View>
           </View>
-          <ScrollView
-            style={styles.modalContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {children}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+        </KeyboardAvoidingView>
+      </Modal>
+    ),
+    []
   );
 
   return (
@@ -553,14 +588,14 @@ export default function ProfileScreen() {
                 <React.Fragment key={item.id}>
                   <TouchableOpacity
                     style={styles.menuItem}
-                    onPress={item.toggle ? undefined : item.onPress}
-                    activeOpacity={item.toggle ? 1 : 0.7}
-                    disabled={item.toggle}
+                    onPress={"toggle" in item ? undefined : item.onPress}
+                    activeOpacity={"toggle" in item ? 1 : 0.7}
+                    disabled={"toggle" in item}
                   >
                     <View style={styles.menuItemLeft}>
                       <View style={styles.menuItemIcon}>
                         <Ionicons
-                          name={item.icon}
+                          name={item.icon as any}
                           size={22}
                           color={DesignTokens.colors.text.secondary}
                         />
@@ -574,7 +609,7 @@ export default function ProfileScreen() {
                           <Text style={styles.badgeText}>{item.badge}</Text>
                         </View>
                       )}
-                      {item.toggle ? (
+                      {"toggle" in item ? (
                         <Switch
                           value={item.value}
                           onValueChange={item.onToggle}
@@ -730,7 +765,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.goalLeft}>
                 <Ionicons
-                  name={goal.icon}
+                  name={goal.icon as any}
                   size={24}
                   color={DesignTokens.colors.primary[600]}
                 />
@@ -1026,14 +1061,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: DesignTokens.spacing.xl,
-    paddingVertical: DesignTokens.spacing.lg,
+    paddingHorizontal: Math.min(DesignTokens.spacing.xl, width * 0.05),
+    paddingVertical: DesignTokens.spacing.md,
     backgroundColor: DesignTokens.colors.background.default,
     borderBottomWidth: 1,
     borderBottomColor: DesignTokens.colors.border.light,
   },
   headerTitle: {
-    fontSize: DesignTokens.typography.size["2xl"],
+    fontSize: Math.min(DesignTokens.typography.size["2xl"], width * 0.06),
     fontWeight: "700",
     color: DesignTokens.colors.text.primary,
     marginBottom: 2,
@@ -1041,6 +1076,7 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: DesignTokens.typography.size.sm,
     color: DesignTokens.colors.text.secondary,
+    maxWidth: width * 0.6,
   },
   menuButton: {
     width: 40,
@@ -1054,25 +1090,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: DesignTokens.spacing.xl,
-    paddingBottom: 80, // Space for tab bar
+    padding: DesignTokens.spacing.md,
+    paddingHorizontal: Math.min(DesignTokens.spacing.xl, width * 0.05),
+    paddingBottom: 100, // Space for tab bar + extra padding
   },
   profileCard: {
     backgroundColor: DesignTokens.colors.background.default,
     borderRadius: DesignTokens.radius.xl,
-    padding: DesignTokens.spacing.xl,
+    padding: DesignTokens.spacing.lg,
     marginBottom: DesignTokens.spacing.lg,
     ...DesignTokens.elevation.md,
     alignItems: "center",
   },
   avatarContainer: {
     position: "relative",
-    marginBottom: DesignTokens.spacing.lg,
+    marginBottom: DesignTokens.spacing.md,
   },
   avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: Math.min(96, width * 0.24),
+    height: Math.min(96, width * 0.24),
+    borderRadius: Math.min(48, width * 0.12),
     backgroundColor: DesignTokens.colors.primary[50],
     alignItems: "center",
     justifyContent: "center",
@@ -1134,11 +1171,17 @@ const styles = StyleSheet.create({
   },
   statsContainer: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: DesignTokens.spacing.md,
     marginBottom: DesignTokens.spacing.xl,
   },
   statCard: {
     flex: 1,
+    minWidth:
+      width < 375
+        ? "100%"
+        : (width - DesignTokens.spacing.xl * 2 - DesignTokens.spacing.md * 2) /
+          3,
     backgroundColor: DesignTokens.colors.background.default,
     borderRadius: DesignTokens.radius.lg,
     padding: DesignTokens.spacing.lg,
@@ -1188,7 +1231,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: DesignTokens.spacing.lg,
-    paddingVertical: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.lg,
+    minHeight: 64,
   },
   menuItemLeft: {
     flexDirection: "row",
@@ -1209,6 +1253,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: DesignTokens.colors.text.primary,
     flex: 1,
+    flexWrap: "wrap",
   },
   menuItemRight: {
     flexDirection: "row",
@@ -1292,7 +1337,8 @@ const styles = StyleSheet.create({
     backgroundColor: DesignTokens.colors.background.default,
     borderTopLeftRadius: DesignTokens.radius.xl,
     borderTopRightRadius: DesignTokens.radius.xl,
-    maxHeight: height * 0.85,
+    maxHeight: height * 0.9,
+    minHeight: height * 0.5,
     ...DesignTokens.elevation.lg,
   },
   modalHeader: {
@@ -1337,11 +1383,14 @@ const styles = StyleSheet.create({
   formInput: {
     backgroundColor: DesignTokens.colors.background.secondary,
     borderRadius: DesignTokens.radius.md,
-    padding: DesignTokens.spacing.md,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical:
+      Platform.OS === "ios" ? DesignTokens.spacing.md : DesignTokens.spacing.sm,
     fontSize: DesignTokens.typography.size.base,
     color: DesignTokens.colors.text.primary,
     borderWidth: 1,
     borderColor: DesignTokens.colors.border.light,
+    minHeight: 48,
   },
   noteInput: {
     backgroundColor: DesignTokens.colors.background.secondary,
@@ -1352,6 +1401,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DesignTokens.colors.border.light,
     minHeight: 120,
+    maxHeight: 200,
     marginBottom: DesignTokens.spacing.lg,
   },
   feedbackInput: {
@@ -1363,15 +1413,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DesignTokens.colors.border.light,
     minHeight: 160,
+    maxHeight: 250,
     marginBottom: DesignTokens.spacing.lg,
   },
   // Button Styles
   primaryButton: {
     backgroundColor: DesignTokens.colors.primary[600],
     borderRadius: DesignTokens.radius.md,
-    padding: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.md,
+    paddingHorizontal: DesignTokens.spacing.lg,
     alignItems: "center",
+    justifyContent: "center",
     marginTop: DesignTokens.spacing.md,
+    minHeight: 48,
+    ...DesignTokens.elevation.sm,
   },
   primaryButtonText: {
     fontSize: DesignTokens.typography.size.base,
@@ -1381,9 +1436,12 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: DesignTokens.colors.background.secondary,
     borderRadius: DesignTokens.radius.md,
-    padding: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.md,
+    paddingHorizontal: DesignTokens.spacing.lg,
     alignItems: "center",
+    justifyContent: "center",
     marginTop: DesignTokens.spacing.md,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: DesignTokens.colors.border.light,
   },

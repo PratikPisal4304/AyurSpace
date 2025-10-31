@@ -147,15 +147,28 @@
     "loggedOut": "लॉग आउट केले",
     "logoutMessage": "तुम्ही यशस्वीरित्या लॉग आउट केले आहे",
     "emptyFeedback": "रिक्त अभिप्राय",
-    "feedbackPrompt": "कृपया तुमचा अभिप्राय प्रविष्ट करा",
+    "feedbackPrompt": "कृपया सबमिट करण्यापूर्वी तुमचा अभिप्राय प्रविष्ट करा।",
     "noteSaved": "नोट जतन केली",
-    "noteSavedMessage": "तुमची नोट यशस्वीरित्या जतन केली आहे",
+    "noteSavedMessage": "तुमची नोट यशस्वीरित्या जतन केली आहे।",
     "emptyNote": "रिक्त नोट",
-    "emptyNoteMessage": "कृपया जतन करण्यापूर्वी काही मजकूर प्रविष्ट करा",
+    "emptyNoteMessage": "कृपया जतन करण्यापूर्वी काही मजकूर प्रविष्ट करा।",
     "clearHistory": "इतिहास साफ करा",
-    "clearHistoryMessage": "तुम्हाला खरोखर तुमचा शोध इतिहास साफ करायचा आहे का?",
+    "clearHistoryMessage": "तुम्हाला खरोखर सर्व शोध इतिहास साफ करायचा आहे का?",
     "clearAll": "सर्व साफ करा",
+    "cleared": "साफ केले",
+    "clearedMessage": "शोध इतिहास यशस्वीरित्या साफ केला",
+    "removed": "काढले",
+    "removedMessage": "जतन केलेल्या सूचीमधून आयटम काढले",
     "aboutApp": "आयुर्स्पेसबद्दल",
+    "aboutMessage": "आवृत्ती 1.0.0\n\nप्राचीन आयुर्वेदिक ज्ञानाद्वारे चालित तुमचा समग्र आरोग्य साथी।\n\n© 2025 आयुर्स्पेस\nसर्व हक्क राखीव।",
+    "logoutConfirm": "लॉग आउट",
+    "logoutConfirmMessage": "तुम्हाला खरोखर लॉग आउट करायचे आहे का?",
+    "cancel": "रद्द करा",
+    "success": "यश",
+    "profileUpdated": "प्रोफाइल यशस्वीरित्या अपडेट केले!",
+    "healthGoalsUpdated": "आरोग्य उद्दिष्टे यशस्वीरित्या अपडेट केली!",
+    "thankYou": "धन्यवाद!",
+    "feedbackSubmitted": "तुमचा अभिप्राय यशस्वीरित्या सबमिट केला आहे।",
     "doshaTypes": {
       "vata": "वात",
       "pitta": "पित्त",
@@ -184,15 +197,75 @@
     "healthGoalsSection": "आरोग्य उद्दिष्टे",
     "content": "सामग्री",
     "savedItems": "जतन केलेल्या आयटम",
-    "savedPlants": "जतन केलेल्या वनस्पती",
+    "savedPlants": "जतन केलेल्या वनस्पती आणि उपाय",
     "searchHistory": "शोध इतिहास",
     "myNotes": "माझ्या नोट्स",
     "support": "सहाय्य",
     "helpCenter": "मदत केंद्र",
     "sendFeedback": "अभिप्राय पाठवा",
     "about": "बद्दल",
-    "units": "एकक",
-    "logout": "लॉग आउट"
+    "unitsLabel": "एकक",
+    "logout": "लॉग आउट",
+    "modals": {
+      "editProfile": "प्रोफाइल संपादित करा",
+      "doshaProfile": "दोष प्रोफाइल",
+      "healthGoals": "आरोग्य उद्दिष्टे",
+      "units": "एकक",
+      "savedItems": "जतन केलेल्या आयटम",
+      "searchHistory": "शोध इतिहास",
+      "myNotes": "माझ्या नोट्स",
+      "helpCenter": "मदत केंद्र",
+      "sendFeedback": "अभिप्राय पाठवा"
+    },
+    "placeholders": {
+      "name": "तुमचे नाव प्रविष्ट करा",
+      "email": "तुमचा ईमेल प्रविष्ट करा",
+      "phone": "तुमचा फोन नंबर प्रविष्ट करा",
+      "note": "येथे तुमची नोट लिहा...",
+      "feedback": "तुमचे विचार, सूचना किंवा समस्या सामायिक करा..."
+    },
+    "buttons": {
+      "saveChanges": "बदल जतन करा",
+      "updateGoals": "उद्दिष्टे अपडेट करा",
+      "retakeDoshaQuiz": "दोष क्विझ पुन्हा घ्या",
+      "saveNote": "नोट जतन करा",
+      "submitFeedback": "अभिप्राय सबमिट करा",
+      "clearAllHistory": "सर्व इतिहास साफ करा"
+    },
+    "descriptions": {
+      "healthGoals": "वैयक्तिक शिफारसी मिळवण्यासाठी तुमची आरोग्य उद्दिष्टे निवडा",
+      "units": "तुमची पसंतीची मापन प्रणाली निवडा",
+      "myNotes": "नवीन नोट जोडा",
+      "helpCenter": "मदत लेख आणि FAQ ब्राउझ करा",
+      "sendFeedback": "आम्हाला तुमच्याकडून ऐकायला आवडेल!"
+    },
+    "empty": {
+      "savedItems": "अद्याप कोणतेही जतन केलेले आयटम नाहीत",
+      "searchHistory": "कोणताही शोध इतिहास नाही"
+    },
+    "doshaInfo": {
+      "yourDoshaType": "तुमचा दोष प्रकार",
+      "description": "वात-पित्त प्रकार सर्जनशील, उत्साही आणि चपळ विचार करणारे असतात. त्यांना ग्राउंडिंग पद्धती आणि थंड खाद्यपदार्थांचा फायदा होतो।",
+      "characteristics": "वैशिष्ट्ये:",
+      "characteristic1": "• सर्जनशील आणि नाविन्यपूर्ण",
+      "characteristic2": "• वेगवान शिकणारे",
+      "characteristic3": "• उत्साही आणि सक्रिय",
+      "characteristic4": "• कधीकधी चिंताग्रस्त",
+      "recommendations": "शिफारसी:",
+      "recommendation1": "• नियमित जेवणाची वेळ",
+      "recommendation2": "• थंड खाद्यपदार्थ",
+      "recommendation3": "• शांत करणाऱ्या क्रिया",
+      "recommendation4": "• पुरेशी विश्रांती"
+    },
+    "units": {
+      "metric": "मेट्रिक",
+      "imperial": "इम्पीरियल"
+    },
+    "footer": {
+      "version": "आयुर्स्पेस v1.0.0",
+      "tagline": "समग्र आरोग्यासाठी ❤️ सह बनवले"
+    },
+    "saved": "जतन केले"
   },
   "camera": {
     "title": "वनस्पती स्कॅनर",

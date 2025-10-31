@@ -147,15 +147,28 @@
     "loggedOut": "Logged Out",
     "logoutMessage": "You have been logged out successfully",
     "emptyFeedback": "Empty Feedback",
-    "feedbackPrompt": "Please enter your feedback",
+    "feedbackPrompt": "Please enter your feedback before submitting.",
     "noteSaved": "Note Saved",
-    "noteSavedMessage": "Your note has been saved successfully",
+    "noteSavedMessage": "Your note has been saved successfully.",
     "emptyNote": "Empty Note",
-    "emptyNoteMessage": "Please enter some text before saving",
+    "emptyNoteMessage": "Please enter some text before saving.",
     "clearHistory": "Clear History",
-    "clearHistoryMessage": "Are you sure you want to clear your search history?",
+    "clearHistoryMessage": "Are you sure you want to clear all search history?",
     "clearAll": "Clear All",
+    "cleared": "Cleared",
+    "clearedMessage": "Search history cleared successfully",
+    "removed": "Removed",
+    "removedMessage": "Item removed from saved items",
     "aboutApp": "About AyurSpace",
+    "aboutMessage": "Version 1.0.0\n\nYour holistic wellness companion powered by ancient Ayurvedic wisdom.\n\n© 2025 AyurSpace\nAll rights reserved.",
+    "logoutConfirm": "Logout",
+    "logoutConfirmMessage": "Are you sure you want to logout?",
+    "cancel": "Cancel",
+    "success": "Success",
+    "profileUpdated": "Profile updated successfully!",
+    "healthGoalsUpdated": "Health goals updated successfully!",
+    "thankYou": "Thank You!",
+    "feedbackSubmitted": "Your feedback has been submitted successfully.",
     "doshaTypes": {
       "vata": "Vata",
       "pitta": "Pitta",
@@ -184,15 +197,75 @@
     "healthGoalsSection": "Health Goals",
     "content": "Content",
     "savedItems": "Saved Items",
-    "savedPlants": "Saved Plants",
+    "savedPlants": "Saved Plants & Remedies",
     "searchHistory": "Search History",
     "myNotes": "My Notes",
     "support": "Support",
     "helpCenter": "Help Center",
     "sendFeedback": "Send Feedback",
     "about": "About",
-    "units": "Units",
-    "logout": "Logout"
+    "unitsLabel": "Units",
+    "logout": "Logout",
+    "modals": {
+      "editProfile": "Edit Profile",
+      "doshaProfile": "Dosha Profile",
+      "healthGoals": "Health Goals",
+      "units": "Units",
+      "savedItems": "Saved Items",
+      "searchHistory": "Search History",
+      "myNotes": "My Notes",
+      "helpCenter": "Help Center",
+      "sendFeedback": "Send Feedback"
+    },
+    "placeholders": {
+      "name": "Enter your name",
+      "email": "Enter your email",
+      "phone": "Enter your phone",
+      "note": "Write your note here...",
+      "feedback": "Share your thoughts, suggestions, or report issues..."
+    },
+    "buttons": {
+      "saveChanges": "Save Changes",
+      "updateGoals": "Update Goals",
+      "retakeDoshaQuiz": "Retake Dosha Quiz",
+      "saveNote": "Save Note",
+      "submitFeedback": "Submit Feedback",
+      "clearAllHistory": "Clear All History"
+    },
+    "descriptions": {
+      "healthGoals": "Select your wellness goals to get personalized recommendations",
+      "units": "Choose your preferred measurement system",
+      "myNotes": "Add a new note",
+      "helpCenter": "Browse help articles and FAQs",
+      "sendFeedback": "We'd love to hear from you!"
+    },
+    "empty": {
+      "savedItems": "No saved items yet",
+      "searchHistory": "No search history"
+    },
+    "doshaInfo": {
+      "yourDoshaType": "Your Dosha Type",
+      "description": "Vata-Pitta types are creative, energetic, and quick-thinking. They benefit from grounding practices and cooling foods.",
+      "characteristics": "Characteristics:",
+      "characteristic1": "• Creative and innovative",
+      "characteristic2": "• Quick learner",
+      "characteristic3": "• Energetic and active",
+      "characteristic4": "• Sometimes anxious",
+      "recommendations": "Recommendations:",
+      "recommendation1": "• Regular meal times",
+      "recommendation2": "• Cooling foods",
+      "recommendation3": "• Calming activities",
+      "recommendation4": "• Adequate rest"
+    },
+    "units": {
+      "metric": "Metric",
+      "imperial": "Imperial"
+    },
+    "footer": {
+      "version": "AyurSpace v1.0.0",
+      "tagline": "Made with ❤️ for holistic wellness"
+    },
+    "saved": "Saved"
   },
   "camera": {
     "title": "Plant Scanner",
