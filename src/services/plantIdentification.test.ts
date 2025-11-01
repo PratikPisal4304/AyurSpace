@@ -357,3 +357,18 @@ export async function runAllTests() {
 
   return mlResults;
 }
+
+// Jest test suite
+describe("Plant Identification ML Service", () => {
+  test("should export required functions", () => {
+    expect(typeof initializeMLModel).toBe("function");
+    expect(typeof identifyPlantWithML).toBe("function");
+    expect(typeof trainModelWithFeedback).toBe("function");
+    expect(typeof getModelStatistics).toBe("function");
+    expect(typeof extractPlantFeatures).toBe("function");
+  });
+
+  test("runAllTests should be a function", () => {
+    expect(typeof runAllTests).toBe("function");
+  });
+});

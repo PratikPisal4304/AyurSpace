@@ -59,6 +59,8 @@ function RootLayoutNav() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="plant-detail" options={{ headerShown: false }} />
         <Stack.Screen name="remedy-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="dosha-quiz" options={{ headerShown: false }} />
+        <Stack.Screen name="dosha-profile" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

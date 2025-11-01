@@ -21,7 +21,10 @@
     "loading": "लोड होत आहे...",
     "error": "त्रुटी",
     "success": "यश",
-    "tryAgain": "पुन्हा प्रयत्न करा"
+    "tryAgain": "पुन्हा प्रयत्न करा",
+    "next": "पुढे",
+    "previous": "मागे",
+    "finish": "संपूर्ण"
   },
   "navigation": {
     "home": "होम",
@@ -351,5 +354,45 @@
       "hi": "हिंदी",
       "mr": "मराठी"
     }
+  },
+  "doshaQuiz": {
+    "title": "दोष प्रश्नमंजुषा",
+    "subtitle": "तुमची प्रकृती जाणून घ्या",
+    "complete": "प्रश्नमंजुषा पूर्ण!",
+    "resultsReady": "तुमचे प्रकृती प्रोफाइल तयार आहे",
+    "yourConstitution": "तुमची प्रकृती",
+    "singleDosha": "एकल दोष",
+    "dualDosha": "द्विदोष",
+    "triDoshic": "त्रिदोषिक",
+    "viewProfile": "संपूर्ण प्रोफाइल पहा",
+    "retakeQuiz": "पुन्हा चाचणी घ्या",
+    "categories": {
+      "physical": "शारीरिक",
+      "mental": "मानसिक",
+      "digestive": "पचन",
+      "lifestyle": "जीवनशैली",
+      "behavioral": "वर्तणूक"
+    }
+  },
+  "doshaProfile": {
+    "title": "तुमची प्रकृती",
+    "noPrakriti": "प्रकृती मूल्यमापन नाही",
+    "takeQuiz": "तुमची अनोखी प्रकृती जाणून घेण्यासाठी दोष प्रश्नमंजुषा घ्या",
+    "startQuiz": "प्रश्नमंजुषा सुरू करा",
+    "yourConstitution": "तुमची प्रकृती",
+    "singleDosha": "एकल दोष प्रकृती",
+    "dualDosha": "द्विदोष प्रकृती",
+    "triDoshic": "त्रिदोषिक प्रकृती",
+    "primary": "प्राथमिक",
+    "secondary": "दुय्यम",
+    "characteristics": "वैशिष्ट्ये",
+    "strengths": "सामर्थ्य",
+    "weaknesses": "कमकुवतपणा",
+    "diet": "आहार मार्गदर्शक तत्त्वे",
+    "lifestyle": "जीवनशैली शिफारसी",
+    "exercise": "व्यायाम प्राधान्ये",
+    "herbs": "लाभदायक औषधी वनस्पती",
+    "remedies": "वैयक्तिक उपाय",
+    "wellness": "निरोगी योजना"
   }
 }

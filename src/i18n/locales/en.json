@@ -21,7 +21,10 @@
     "loading": "Loading...",
     "error": "Error",
     "success": "Success",
-    "tryAgain": "Try Again"
+    "tryAgain": "Try Again",
+    "next": "Next",
+    "previous": "Previous",
+    "finish": "Finish"
   },
   "navigation": {
     "home": "Home",
@@ -351,5 +354,45 @@
       "hi": "हिंदी",
       "mr": "मराठी"
     }
+  },
+  "doshaQuiz": {
+    "title": "Dosha Quiz",
+    "subtitle": "Discover Your Prakriti",
+    "complete": "Quiz Complete!",
+    "resultsReady": "Your Prakriti profile is ready",
+    "yourConstitution": "Your Constitution",
+    "singleDosha": "Single Dosha",
+    "dualDosha": "Dual Dosha",
+    "triDoshic": "Tri-Doshic",
+    "viewProfile": "View Full Profile",
+    "retakeQuiz": "Retake Quiz",
+    "categories": {
+      "physical": "Physical",
+      "mental": "Mental",
+      "digestive": "Digestive",
+      "lifestyle": "Lifestyle",
+      "behavioral": "Behavioral"
+    }
+  },
+  "doshaProfile": {
+    "title": "Your Prakriti",
+    "noPrakriti": "No Prakriti Assessment",
+    "takeQuiz": "Take the Dosha Quiz to discover your unique constitution",
+    "startQuiz": "Start Quiz",
+    "yourConstitution": "Your Constitution",
+    "singleDosha": "Single Dosha Constitution",
+    "dualDosha": "Dual Dosha Constitution",
+    "triDoshic": "Tri-Doshic Constitution",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "characteristics": "Characteristics",
+    "strengths": "Strengths",
+    "weaknesses": "Weaknesses",
+    "diet": "Dietary Guidelines",
+    "lifestyle": "Lifestyle Recommendations",
+    "exercise": "Exercise Preferences",
+    "herbs": "Beneficial Herbs",
+    "remedies": "Personalized Remedies",
+    "wellness": "Wellness Plan"
   }
 }

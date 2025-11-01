@@ -21,7 +21,10 @@
     "loading": "लोड हो रहा है...",
     "error": "त्रुटि",
     "success": "सफलता",
-    "tryAgain": "फिर से कोशिश करें"
+    "tryAgain": "फिर से कोशिश करें",
+    "next": "अगला",
+    "previous": "पिछला",
+    "finish": "समाप्त"
   },
   "navigation": {
     "home": "होम",
@@ -348,5 +351,45 @@
       "hi": "हिंदी",
       "mr": "मराठी"
     }
+  },
+  "doshaQuiz": {
+    "title": "दोष प्रश्नोत्तरी",
+    "subtitle": "अपनी प्रकृति जानें",
+    "complete": "प्रश्नोत्तरी पूर्ण!",
+    "resultsReady": "आपकी प्रकृति प्रोफ़ाइल तैयार है",
+    "yourConstitution": "आपकी प्रकृति",
+    "singleDosha": "एकल दोष",
+    "dualDosha": "द्वि-दोष",
+    "triDoshic": "त्रि-दोषिक",
+    "viewProfile": "पूर्ण प्रोफ़ाइल देखें",
+    "retakeQuiz": "फिर से परीक्षण लें",
+    "categories": {
+      "physical": "शारीरिक",
+      "mental": "मानसिक",
+      "digestive": "पाचन",
+      "lifestyle": "जीवनशैली",
+      "behavioral": "व्यवहार"
+    }
+  },
+  "doshaProfile": {
+    "title": "आपकी प्रकृति",
+    "noPrakriti": "कोई प्रकृति मूल्यांकन नहीं",
+    "takeQuiz": "अपनी अनूठी प्रकृति जानने के लिए दोष प्रश्नोत्तरी लें",
+    "startQuiz": "प्रश्नोत्तरी शुरू करें",
+    "yourConstitution": "आपकी प्रकृति",
+    "singleDosha": "एकल दोष प्रकृति",
+    "dualDosha": "द्वि-दोष प्रकृति",
+    "triDoshic": "त्रि-दोषिक प्रकृति",
+    "primary": "प्राथमिक",
+    "secondary": "द्वितीयक",
+    "characteristics": "विशेषताएँ",
+    "strengths": "शक्तियाँ",
+    "weaknesses": "कमजोरियाँ",
+    "diet": "आहार दिशानिर्देश",
+    "lifestyle": "जीवनशैली सिफारिशें",
+    "exercise": "व्यायाम वरीयताएँ",
+    "herbs": "लाभकारी जड़ी-बूटियाँ",
+    "remedies": "व्यक्तिगत उपचार",
+    "wellness": "कल्याण योजना"
   }
 }
